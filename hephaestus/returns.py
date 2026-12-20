@@ -1,13 +1,18 @@
 """Measure unjudged AIR-SLIDE arcs that leave and return to the ground."""
 
 from collections import Counter, defaultdict
+from dataclasses import replace
 from itertools import pairwise
 
 import numpy as np
+from scipy.ndimage import gaussian_filter1d, median_filter
+from scipy.signal import find_peaks
 
-from .airview import LANES, project, sample, volume
-from .edges import OVERLAP_ROWS, Marker
-from .projection import HZ
+from . import counter
+from .air import Action
+from .airview import LANES, LEVELS, project, sample, volume
+from .edges import BASE_SECONDS, OVERLAP_ROWS, Marker
+from .projection import COL, HZ
 
 
 def _intervals(markers):
@@ -304,3 +309,149 @@ def landings(views, markers):
                     air_curve=curve,
                 )
             )
+
+
+def _departures(high, start, stop, scale, rays):
+    """Measure both sides of each opening stroke in the height-five plane."""
+    t0 = start - 0.0071 * scale
+    index = round(t0 * HZ)
+    if index < 0:
+        return
+    src = high[index : round((t0 + 0.37 * (stop - start)) * HZ)]
+    b, g, r = np.moveaxis(src.astype("f"), 2, 0)
+    light = g - np.maximum(b, r)
+    power = np.minimum(light, light[:, ::-1])[:, : 8 * COL]
+    rows = []
+    for i, row in enumerate(gaussian_filter1d(power, 0.9, axis=1)):
+        peaks = find_peaks(row, height=22, prominence=12, distance=7)[0]
+        if len(peaks) < rays:
+            continue
+        peaks = np.sort(peaks[np.argsort(-row[peaks])[:rays]])
+        ix = (peaks[:, None] + np.arange(-5, 6)).clip(0, len(row) - 1)
+        weight = (row[ix] - 14).clip(min=0) ** 1.5
+        x = ((weight * ix).sum(1) / weight.sum(1) + 0.5) / COL
+        rows.append([(index + i) / HZ - t0, *x])
+    if len(rows) >= max(18, 0.68 * len(src)):
+        return np.asarray(rows)
+
+
+def _lifted_group(views, high, start, stop, n):
+    # The green crest on the flat strip drifts laterally as height changes.
+    # Select the stationary columns and the common vertical profile together.
+    phase = np.linspace(0.012, 0.99, 61)
+    dt = stop - start
+    cube = volume(views, start + dt * phase)
+    side = int(np.searchsorted(LANES, 8.0, side="right"))
+    energy = np.sqrt(cube[:, :, :side] * cube[:, :, ::-1][:, :, :side])
+    score = energy[20:-6, 16:33].max(1).mean(0)
+    centers = []
+    for j in range(n // 2):
+        x = LANES[:side]
+        ids = np.flatnonzero((x > 16 * j / n) & (x < 16 * (j + 1) / n) & (np.rint(x) == x))
+        ix = ids[np.argmax(score[ids])]
+        if score[ix] < 0.43:
+            return
+        centers.append(ix)
+    samples = energy[:, :, centers]
+    if np.min(samples[20:55].max(1).mean(0)) < 0.45:
+        return
+    z = median_filter(LEVELS[samples.mean(2).argmax(1)], 3, mode="nearest")
+    first = np.flatnonzero((phase > 0.30) & (LEVELS[samples.argmax(1)].min(1) >= 5.5))
+    if not len(first) or np.max(z[28:48]) < 6 or z[-1] > 2.75:
+        return
+    onset = round(phase[first[0]] * 16)
+    if not 5 <= onset <= 8:
+        return
+    # Keep the descending portion smooth while ending exactly at the down chord.
+    grid = np.arange(onset, 17) / 16
+    heights = np.rint((np.interp(grid, phase, z) - 1) * 20).astype(int)
+    heights[-1] = 0
+    pos = [int(LANES[i]) for i in centers]
+    data = _departures(high, start, stop, views.field.seconds / BASE_SECONDS, n // 2)
+    if data is None:
+        return
+    times = data[:, 0]
+    turns = []
+    for j, x in enumerate(pos, 1):
+        motion = data[:, j]
+        if motion[0] < x + 0.65 or np.ptp(motion) < 0.8 or (np.diff(motion) > 0.2).mean() > 0.09:
+            return
+        cross = np.flatnonzero(motion <= x + 0.03)
+        if not len(cross):
+            return
+        turns.append(times[cross[0]])
+    if np.ptp(turns) > 0.025:
+        return
+    bend = float(np.mean(turns))
+    if bend >= dt * grid[0]:
+        return
+    curves = []
+    for j, x in enumerate(pos, 1):
+        motion = data[:, j]
+
+        def when(target, obs=motion):
+            return float(np.interp(target, np.minimum.accumulate(obs)[::-1], times[::-1]))
+
+        if n == 2:
+            # A single pair follows the outside edges down to one narrow post.
+            if x != 1:
+                return
+            opening = [(when(i), i, i) for i in range(int(motion[0]), x, -1) if when(i) >= 0.004]
+        else:
+            if x not in (2, 6):
+                return
+            # Fit multiplicative contraction between the visible full
+            # head and the four disjoint landing columns.
+            pivot = (8 + x) // 2
+            moment = when(pivot)
+            half = min(pivot, round(8 * (2 / 8) ** (moment / bend)))
+            opening = [(moment, pivot, half), (bend, x, 2)]
+        if any(b - a < 0.003 for a, b in pairwise([0, *[o[0] for o in opening], dt * grid[0]])):
+            return
+        arc = [Action(start + u, c - h, 2 * h, True) for u, c, h in opening]
+        arc.extend(
+            Action(float(start + dt * u), x - 1, 2, True, int(h))
+            for u, h in zip(grid, heights, strict=True)
+        )
+        curves.extend([arc, [replace(q, lane=16 - q.lane - q.width) for q in arc]])
+    return curves
+
+
+def split_landings(views, high, paths, markers, count):
+    """Match a full-field release to a tiled down chord and independent airborne arms."""
+    releases = defaultdict(list)
+    down = defaultdict(list)
+    for m in markers:
+        if m.kind in ("tap", "ex") and m.air == "DC" and not m.exterior:
+            down[m.time].append(m)
+    for p in paths:
+        if not p.kind.endswith("slide") or not p.points or p.air_path or p.head.exterior:
+            continue
+        b = p.points[-1]
+        if b.width == 16 and not b.air_curve and b.air in ("S", ""):
+            releases[b.time].append(p)
+    for t, group in releases.items():
+        if not any(p.points[-1].air == "S" and p.points[-1].air_height == 80 for p in group):
+            continue
+        for u, targets in sorted(down.items()):
+            n = len(targets)
+            if n not in (2, 4) or len(group) not in (n, n // 2) or not 0.27 < u - t < 1.4:
+                continue
+            if sorted((m.lane, m.width) for m in targets) != [
+                (x, 16 // n) for x in range(0, 16, 16 // n)
+            ]:
+                continue
+            if counter.layers(views.times, count, max(p.head.time for p in group), t) != n:
+                continue
+            curves = _lifted_group(views, high, t, u, n)
+            if not curves:
+                continue
+            for i, curve in enumerate(curves):
+                p = group[i % len(group)]
+                if i >= len(group):
+                    p = replace(p, stacked=True)
+                    paths.append(p)
+                p.air_height = 80
+                p.air_path = curve
+                p.inferred_rail = True
+            break

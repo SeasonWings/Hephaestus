@@ -214,3 +214,35 @@ def detect(high, boxes):
             runs.extend(fit)
     remaining = tuple(b for b in boxes if not any(q.contains(b) for q in runs))
     return remaining, tuple(runs)
+
+
+def trailing_rails(runs, markers):
+    """A narrowing CRUSH fan may completely cover its supporting AIR-SLIDEs."""
+    for r in runs:
+        if r.steps < 15 or r.width <= r.end_width or r.end - r.time < 0.4:
+            continue
+        if not any(
+            q is not r
+            and q.steps == r.steps
+            and abs(q.time - r.time) < 0.012
+            and abs(q.end - r.end) < 0.012
+            and q.lane != r.lane
+            and q.width == r.width
+            and q.end_width == r.end_width
+            and q.lane + r.lane + r.width == 16
+            and q.end_lane + r.end_lane + r.end_width == 16
+            for q in runs
+        ):
+            continue
+        parents = [
+            m
+            for m in markers
+            if abs(m.time - r.time) < 0.012
+            and (m.lane, m.width) == (r.lane, r.width)
+            and m.air == "UC"
+            and not m.air_curve
+        ]
+        if len(parents) == 1:
+            m = parents[0]
+            m.air, m.air_height, m.air_confidence = "S", 80, 0.60
+            m.air_curve = ((r.end - m.time, r.end_lane, r.end_width, 80, True),)

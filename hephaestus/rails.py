@@ -1,12 +1,15 @@
 """Use residual green rails to resolve shared paths and unjudged terminations."""
 
 from collections import defaultdict
+from dataclasses import replace
 
 import cv2
 import numpy as np
 from scipy.ndimage import gaussian_filter1d, median_filter, uniform_filter1d
 from scipy.optimize import linear_sum_assignment
 
+from . import counter
+from . import volume as evidence
 from .air import Action, _center
 from .airpaths import propagate
 from .airview import LANES, LEVELS, volume
@@ -475,5 +478,126 @@ def refine(views, high, paths):
         trail = _mirrored_curve(high, a)
         if trail:
             left.air_path = trail
-            right.air_path = [Action(q.time, 16 - q.lane - q.width, q.width, True) for q in trail]
+            right.air_path = [
+                Action(q.time, 16 - q.lane - q.width, q.width, True) for q in trail
+            ]
             left.inferred_rail = right.inferred_rail = True
+
+
+def split_center(m, stack):
+    """Keep both arms of a confirmed fork independently editable.
+
+    A short hold under the visible EX accounts for the extra ground
+    judgment. Its exact duration cannot be observed inside a video frame.
+    """
+    offset = 5 / HZ
+    dt, x, w, z, _ = m.air_curve[0]
+    root = replace(
+        m,
+        kind="exhold",
+        air="",
+        air_confidence=0,
+        air_height=None,
+        air_curve=(),
+        hold_stack=stack,
+        confidence=0.62,
+        stem_confidence=0,
+    )
+    end = replace(
+        m,
+        time=m.time + offset,
+        kind="h_end",
+        hold_stack=stack,
+        air_confidence=0.62,
+        confidence=0.62,
+        inferred_duration=True,
+        air_curve=((dt - offset, 16 - x - w, w, z, True),),
+    )
+    return root, end
+
+
+def _climb_height(v, pair, stop, dest):
+    # A high fan can leave the camera long before its actual end. Fit the
+    # visible portion on both sides, at the duration implied by the HUD.
+    z = np.arange(10, 30.5, 0.5)
+    scores = []
+    for m, x in zip(pair, (dest, 16 - dest), strict=True):
+        dst = np.column_stack((np.full_like(z, stop), np.full_like(z, x), z))
+        value = evidence.line_score(
+            v, m.time, _center(m), 1 + m.air_height / 20, dst, count=60
+        )
+        score = value[:, 0] + 0.23 * value[:, 1]
+        score[(value[:, 4] < 0.35) | (value[:, 1] < 0.82)] = 0
+        scores.append(score)
+    winner = np.argmax(np.mean(scores, axis=0))
+    if z[winner] >= 13 and min(s[winner] for s in scores) > 0.94:
+        return round((z[winner] - 1) * 20)
+
+
+def climbing_forks(views, markers, bpm):
+    """Fit a split center between two lower, symmetric rising posts."""
+    for center in list(markers):
+        if (
+            center.kind != "ex"
+            or center.air != "S"
+            or center.air_curve
+            or center.exterior
+            or not center.air_height
+            or _center(center) != 8
+        ):
+            continue
+        t = center.time
+        sides = [
+            q
+            for q in markers
+            if abs(q.time - t) < 0.012
+            and q.air == "S"
+            and q.width == center.width
+            and not q.air_curve
+            and not q.exterior
+            and q.air_height is not None
+            and q.air_height < center.air_height
+            and q.stem_confidence > 0.8
+        ]
+        if len(sides) != 2:
+            continue
+        a, b = sorted(sides, key=_center)
+        if (
+            _center(a) >= 8
+            or _center(a) + _center(b) != 16
+            or a.air_height != b.air_height
+        ):
+            continue
+        next_hit = min(
+            (q.time for q in markers if q.time > t + 0.03), default=views.times[-1]
+        )
+        if not 1.3 < next_hit - t < 8:
+            continue
+        hits = counter.sequence(views)
+        if counter.layers(views.times, hits, t, next_hit) != 4:
+            continue
+        first, last = np.searchsorted(views.times, [t + 0.48, next_hit - 0.06])
+        jumps = np.flatnonzero(np.diff(hits[first:last]) > 1.5) + first + 1
+        if len(jumps) < 4:
+            continue
+        times = views.times[jumps] - t
+        period = np.median(np.diff(times))
+        unit = 60 / bpm / max(1, round(60 / bpm / period))
+        if abs(period - unit) > 0.025:
+            continue
+        dt = float((round(times[-1] / unit) + 1) * unit)
+        if dt > next_hit - t + 0.025:
+            continue
+        outer = _climb_height(views, (a, b), t + dt, _center(a))
+        inner = _climb_height(views, (center, center), t + dt, _center(a))
+        if not outer or not inner:
+            continue
+        for q, lane, height in (
+            (a, a.lane, outer),
+            (b, b.lane, outer),
+            (center, a.lane, inner),
+        ):
+            q.air_curve = ((t + dt - q.time, lane, q.width, height, True),)
+            q.air_confidence = 0.62
+        markers.extend(split_center(center, max(q.hold_stack for q in markers) + 1))
+        markers.sort(key=lambda m: (m.time, m.lane))

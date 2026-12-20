@@ -309,8 +309,9 @@ def test_wide_review_keeps_ground_and_rail_planes_without_the_analysis_overlap(t
 
 
 def test_dimmer_rail_reaches_its_own_crush_pair_without_inventing_air_actions():
-    from hephaestus import strands
+    from hephaestus import airview, project, strands
     from hephaestus.crush import Box
+    from hephaestus.projection import Field
 
     paths = [PathNote(Marker(0.1, x, 2, "tap", 1, "S", 0.97, air_height=80), "tap", []) for x in (0, 6)]
     high = np.zeros((810, 256, 3), "u1")
@@ -325,6 +326,17 @@ def test_dimmer_rail_reaches_its_own_crush_pair_without_inventing_air_actions():
         [Action(0.5, 4, 2, True), Action(0.9, 0, 2, True)],
         [Action(0.5, 10, 2, True), Action(0.9, 6, 2, True)],
     ]
+
+    # A local edit must not bypass the second-pass solver that found
+    # the turn. Preserve both the original marker identities and sibling.
+    markers = [p.head for p in paths]
+    markers[0].height_edits = {paths[0].air_path[0].key: 160}
+    field = Field(640, 3.87, 0.0675, 666, 0.193, 0, 36)
+    view = airview.Views(field, np.arange(52) / 30, np.zeros((52, 192, 256), "i1"), np.empty((0, 5)))
+    result, _, _ = project.assemble(np.zeros_like(high), high, field.seconds, markers, view, boxes=boxes)
+    assert result[0].head is markers[0]
+    assert result[0].air_path == [Action(0.5, 4, 2, True, 160), Action(0.9, 0, 2, True)]
+    assert result[1].air_path == paths[1].air_path
 
 
 def test_air_stems_can_share_one_shaft_only_if_the_green_line_is_visible():
@@ -441,3 +453,250 @@ def test_directional_shaft_releases_before_an_unrelated_elevated_action():
     )
     steady.refine(high, [p], [end])
     assert p.air_path == [end] and ugc.air_kind(p) == "H"
+
+
+def test_quiet_hold_release_in_a_crush_stack_needs_extinction():
+    from hephaestus import project, steady
+    from hephaestus.crush import Box
+
+    high = np.zeros((690, 256, 3), "u1")
+    high[120:270, 37:43, 1] = 190
+    high[120:405, 213:219, 1] = 190
+    boxes = [Box(0.516, x, 4, 80) for x in (0, 12)]
+    a = Marker(0.2, 1, 3, "ex", 1, "H", 1, air_height=80, stem_confidence=1)
+    b = replace(a, lane=12)
+    markers = [a, b, Marker(0.5, 2, 6, "ex", 1, "DC", 1)]
+    steady.capped_stems(high, markers, boxes, [], 1)
+    assert not b.air_curve
+    paths, _, _ = project.assemble(np.zeros_like(high), None, 0.193, markers)
+    assert ugc.air_kind(paths[0]) == "H"
+    assert paths[0].air_path == [Action(0.5, 1, 3, True)]
+
+
+def test_narrowing_crush_fan_needs_a_mirrored_run_and_unique_matching_cap():
+    from hephaestus.crush_runs import Run, trailing_rails
+
+    row = [Marker(0.1, x, 4, "s_end", 1, "UC", 1) for x in (0, 12)]
+    left = Run(0.1, 0, 4, 2.1, 7, 2, 36)
+    right = replace(left, lane=12)
+    trailing_rails([left], row)
+    assert row[0].air == "UC"
+    trailing_rails([left, right], [*row, replace(row[1])])
+    assert row[0].air == "S" and row[0].air_curve == ((2, 7, 2, 80, True),)
+    assert row[1].air == "UC"
+
+
+def test_accelerating_flicks_get_a_common_unjudged_air_release():
+    from hephaestus import airview, steady
+    from hephaestus.projection import Field
+
+    field = Field(640, 3.87, 0.0675, 666, 0.193, 0, 36)
+    times = np.arange(93) / 30
+    frames = np.zeros((len(times), 192, 256), "i1")
+    view = airview.Views(field, times, frames, np.empty((0, 5)))
+    horizon = field.base / field.slope
+    for i, t in enumerate(times):
+        if 1.9 < t < 2.5:
+            y = (666 + horizon - 4 * 50.1) / (0.96 + 2 * (2.5 - t) / field.seconds) - horizon
+            frames[i, max(0, round((y - 120) / 3)) :, 126:130] = 90
+    high = np.zeros((1850, 256, 3), "u1")
+    for row in range(115, 1560):
+        u = min(1, max(0, (row - 116) / 180))
+        for start in (2, 6):
+            x = round((start + (8 - start) * u) * 16)
+            high[row, x - 3 : x + 3, 1] = 185
+    left = Marker(0.2, 0, 4, "ex", 1, "S", 1, air_height=80, stem_confidence=1)
+    heads = [left, replace(left, lane=4)]
+    flicks = [Marker(0.5 + j / 12, 5 - j, 6 + j * 2, "flick", 1) for j in range(6)]
+    steady.covered(np.zeros_like(high), high, [*heads, *flicks], [], view)
+    for m in heads:
+        dt, lane, width, z, control = m.air_curve[-1]
+        assert dt == pytest.approx(2.3, abs=0.012)
+        assert (lane, width, z, control) == (0, 16, 80, True)
+
+
+def test_rising_fork_requires_four_sustains_and_evidence_on_both_sides(monkeypatch):
+    from hephaestus import airview, rails
+    from hephaestus.project import assemble
+    from hephaestus.projection import Field
+
+    field = Field(640, 3.87, 0.0675, 666, 0.193, 0, 90)
+    times = np.arange(96) / 30
+    frames = np.zeros((len(times), 192, 256), "i1")
+    v = airview.Views(field, times, frames, np.empty((0, 5)))
+    keys = [
+        Marker(0.5, x, 4, "ex", 1, "S", 1, air_height=h, stem_confidence=1)
+        for x, h in ((0, 20), (6, 80), (12, 20))
+    ]
+    hits = np.searchsorted(np.arange(0.625, 2.5, 0.125), times)
+    monkeypatch.setattr("hephaestus.counter.sequence", lambda _: 4 * hits)
+    rails.climbing_forks(v, keys, 120)
+    assert not any(k.air_curve for k in keys)
+    # Paint the visible part of a four-ray fan in perspective. The
+    # high end leaves the frame before the count finishes incrementing.
+    depth = field.judge_y + field.base / field.slope
+    u = np.linspace(0, 1, 3401)
+    q = (0.5 + 2 * u - times[:, None]) / field.seconds
+    for sign in (-1, 1):
+        for z, x in ((1 + 18 * u, 6), (4 + 10 * u, 6 * u)):
+            y = (depth - 50.1 * z) / np.maximum(0.74, 1 - 0.01 * z + 0.9888 * q) - field.base / field.slope
+            pitch = field.slope * depth / np.maximum(0.74, 1 - 0.00858 * z + 0.9943 * q)
+            j = np.rint((y - 120) / 3).astype(int)
+            i = np.rint((640 + sign * pitch * x - 129.5) / 4).astype(int)
+            a, b = np.where((q > 0) & (q < 2.21) & (j >= 0) & (j < 192) & (i >= 0) & (i < 256))
+            frames[a, j[a, b], i[a, b]] = 112
+    monkeypatch.setattr("hephaestus.counter.sequence", lambda _: 3 * hits)
+    rails.climbing_forks(v, keys, 120)
+    assert not any(k.air_curve for k in keys)
+    monkeypatch.setattr("hephaestus.counter.sequence", lambda _: 4 * hits)
+    rails.climbing_forks(v, keys, 120)
+    paths, orphan, _ = assemble(np.zeros((1900, 256, 3), "u1"), None, field.seconds, keys)
+    assert not orphan and len(paths) == 4
+    assert sorted(p.air_path[-1].lane for p in paths) == [0, 0, 12, 12]
+    assert all(p.air_path[-1].control and p.air_path[-1].time == pytest.approx(2.5) for p in paths)
+
+
+def test_outer_damage_walls_need_inner_edges_and_repeating_split_seams():
+    from hephaestus import shoulders
+
+    f = np.zeros((620, 768, 3), "u1")
+    for j, width in ((80, 12), (176, 9), (245, 10), (450, 12)):
+        for side in (f, f[:, ::-1]):
+            ends = [width] if j == 80 else [width, width + 3]
+            side[j - 5 : j, 0 : ends[-1] * 16] = (104, 34, 26)
+            side[j : j + 6, 0 : ends[-1] * 16] = (224, 133, 90)
+            for end in ends:
+                side[j - 5 : j + 6, end * 16 - 3 : end * 16] = (230, 230, 230)
+    known = [Marker(80 / 600, 20, 12, "damage", 0.9, exterior=True)]
+    shoulders.blue_walls(f, known)
+    assert sorted((m.lane, m.width) for m in known if m.time < 0.25) == [
+        (-16, 12),
+        (20, 12),
+    ]
+    assert sorted(m.lane for m in known if m.width == 9) == [-16, -13, 20, 23]
+    assert sorted(m.lane for m in known if m.width == 10) == [-16, -13, 19, 22]
+    assert not any(m.lane == -13 and m.time > 0.6 for m in known)
+
+
+def test_narrow_outer_seam_suppressed_without_nearby_damage():
+    from hephaestus import shoulders
+
+    f = np.zeros((600, 768, 3), "u1")
+    x = (16 + 29) * 16
+    f[236:245, x : x + 48] = (103, 30, 22)
+    f[236:245, x + 1 : x + 3] = (221, 222, 224)
+    f[236:245, x + 45 : x + 47] = (221, 222, 224)
+    # Only the inner edge of the opposite chip is visible.
+    f[236:245, 32:48] = (103, 30, 22)
+    f[236:245, 45:47] = (221, 222, 224)
+    known = [
+        Marker(0.1, 24, 3, "damage", 1, exterior=True),
+        Marker(0.2, 21, 3, "damage", 1, exterior=True),
+    ]
+    shoulders.blue_steps(f, known)
+    assert len(known) == 2
+    known.extend([replace(known[0], time=0.35), replace(known[1], time=0.29)])
+    shoulders.blue_steps(f, known)
+    assert sorted((m.lane, m.width) for m in known[4:]) == [(-16, 3), (29, 3)]
+
+
+def test_shared_full_width_caps_require_both_a_split_ridge_and_a_double_count(monkeypatch):
+    from types import SimpleNamespace
+
+    from hephaestus import multiplicity
+
+    f = np.zeros((1380, 256, 3), "u1")
+    times = np.arange(138) / 60
+    count = np.floor(times * 6)
+    view = SimpleNamespace(times=times)
+    head = Marker(0.25, 0, 16, "exslide", 1)
+    end = Marker(2.0, 0, 16, "s_end", 1)
+    keys = [head, end]
+    for j in range(150, 1201):
+        pos = np.interp((j + 0.5) / 600, np.arange(1, 8) * 0.25, [0, 5, 0, -6, 0, 5, 0])
+        left = int(max(pos, 0) * 16)
+        right = round(16 * 16 - left - 2 * max(-pos, 0) * 16)
+        f[j, left:right] = (174, 123, 0)
+        x = round(16 * (8 + min(pos, 0)))
+        f[j, x - 2 : x + 2] = (255, 254, 0)
+    f = np.maximum(f, f[:, ::-1])
+    monkeypatch.setattr("hephaestus.counter.sequence", lambda _: count)
+    multiplicity.shared_bands(f, keys, view, TIME)
+    assert len(keys) == 2
+    monkeypatch.setattr("hephaestus.counter.sequence", lambda _: count * 2)
+    multiplicity.shared_bands(f, keys, view, TIME)
+    starts = [m for m in keys if m.kind == "exslide"]
+    assert len(starts) == 2 and starts[0].stream != starts[1].stream
+    assert sorted(m.recovered_controls[2][1:] for m in starts) == [(0, 4), (12, 4)]
+
+
+def test_steady_center_under_a_fast_stair_keeps_its_own_width_and_no_steps():
+    from hephaestus import multiplicity
+    from hephaestus.project import assemble
+
+    f = np.zeros((1200, 256, 3), "u1")
+    head = Marker(0.2, 0, 16, "slide", 1)
+    end = Marker(1.6, 0, 16, "s_end", 1)
+    steps = [Marker(0.2 + i * 0.1, 0 if i % 2 else 6, 10, "s_step", 1) for i in range(1, 14)]
+    keys = [head, *steps, end]
+    for y in range(120, 960):
+        k = (y - 120) // 60
+        x = 0 if k % 2 else 6
+        center = (x + 5) * 16
+        f[y, x * 16 : (x + 10) * 16, 0] = 95
+        f[y, center - 3 : center + 3, 1] = 227
+        edge = round(16 * 6 * (960 - y) / 840)
+        f[y, edge : 256 - edge, 0] += 120
+    multiplicity.shared_bands(f, keys, None, TIME)
+    assert not head.stream
+    f[120:960, 125:131, 1] = 245
+    multiplicity.shared_bands(f, keys, None, TIME)
+    assert len(keys) == 17
+    ps, lost, _ = assemble(f, None, 0.193, keys)
+    assert not lost and len(ps) == 2
+    assert sorted(sum(m.kind == "s_step" for m in p.points) for p in ps) == [0, 13]
+    stationary = next(p for p in ps if len(p.points) == 2)
+    assert (stationary.points[0].lane, stationary.points[0].width) == (6, 4)
+
+
+def test_unjudged_twin_arms_arc_toward_a_measured_down_chord():
+    from hephaestus import airview, returns
+    from hephaestus.projection import Field
+
+    field = Field(640, 3.87, 0.0675, 666, 0.193, 0, 90)
+    times = np.arange(96) / 30
+    frames = np.zeros((len(times), 192, 256), "i1")
+    view = airview.Views(field, times, frames, np.empty((0, 5)))
+    high = np.zeros((1920, 256, 3), "u1")
+    phases = np.linspace(0, 1, 3001)
+    dx = 7 * (1 - np.maximum(0, 1 - phases / 0.38) ** 2)
+    lift = np.interp(phases, [0, 0.35, 0.64, 1], [0, 0, 2, -4])
+    start, stop = 1.7, 2.4
+    flight = start + (stop - start) * phases
+    for sign in (-1, 1):
+        ground = np.rint(600 * (flight - 0.0071)).astype(int)
+        x = np.rint((8 + sign * dx) * 16).astype(int)
+        high[ground[:, None], x[:, None] + np.arange(-3, 3), 1] = 192
+        # Rasterize against the perspective camera used by the volume sampler.
+        q = (flight - times[:, None]) / field.seconds
+        depth = field.judge_y + field.base / field.slope
+        denom = np.maximum(0.78, 1 + 0.996 * q - 0.014 * (4 + lift) + 0.016)
+        y = (depth - 49.16 * (4 + lift)) / denom - field.base / field.slope
+        x = field.cx + 0.5 + sign * field.slope * depth * dx / denom
+        j = np.rint((y - 120) / 3).astype(int)
+        i = np.rint((x - 129.5) / 4).astype(int)
+        s, k = np.where((q > 0) & (q < 2.35) & (j >= 1) & (j < 191) & (i >= 1) & (i < 255))
+        frames[s[:, None], j[s, k, None], i[s, k, None] + np.arange(-1, 2)] = 104
+
+    release = Marker(start, 0, 16, "s_end", 1, "S", 1, air_height=80)
+    paths = [PathNote(Marker(0.1, x, 6, "slide", 1), "slide", [release]) for x in (0, 10)]
+    chord = [Marker(stop, x, 8, "ex", 1, "DC", 1) for x in (0, 8)]
+    hits = np.floor(times * 6) * 2
+    returns.split_landings(view, high, paths, chord[:1], hits)
+    assert not any(p.air_path for p in paths)
+    returns.split_landings(view, high, paths, chord, hits)
+    assert sorted(p.air_path[-1].lane for p in paths) == [0, 14]
+    for p in paths:
+        assert max(q.height for q in p.air_path) > 100
+        assert p.air_path[-1].height == 0 and p.air_path[-1].time == pytest.approx(stop)
+        assert all(q.control for q in p.air_path)

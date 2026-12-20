@@ -7,7 +7,7 @@ import numpy as np
 from scipy.ndimage import uniform_filter1d
 from scipy.signal import find_peaks
 
-from . import air, elevation, vision, volume
+from . import air, elevation, strands, vision, volume
 from .air import Action
 from .edges import BASE_SECONDS, Marker
 from .paths import _center, _pair_holds
@@ -469,7 +469,7 @@ def _green_center(high):
             yield float(i / hz), float(j / hz)
 
 
-def _high_release(view, approx):
+def _center_release(view, approx, *, flat=False):
     g = view.field
     h = g.base / g.slope
     start, stop = np.searchsorted(view.times, [approx - 0.52, approx + 0.31])
@@ -490,13 +490,70 @@ def _high_release(view, approx):
         fit = np.polyfit(y, t, 1)
         z = (g.judge_y + h + fit[0] * 0.9888 / g.seconds) / 50.1
         end = fit[1] - (1 - 0.01 * z) * g.seconds / 0.9888
+        if flat:
+            # The approach establishes a height-five rail. Fit the speed
+            # at the release itself, which can differ from the approach.
+            z = 4
+            end = np.polyval(fit, (1 - 0.01 * z) / (g.judge_y + h - 50.1 * z))
         if (
-            5.7 <= z <= 10.7
+            (flat or 5.7 <= z <= 10.7)
             and abs(end - approx) < 0.22
             and np.std(np.polyval(fit, y) - t) < 0.004
             and np.any((times >= end - 0.014) & (times <= end + 0.034) & ~visible)
         ):
             return float(end), round(z * 2) * 10
+
+
+def _flick_merge(high, markers, view, first, last, scale):
+    """Trace separate green arms into one centered, widening flick run."""
+    flicks = [
+        m
+        for m in markers
+        if m.kind == "flick"
+        and _center(m) == 8
+        and first - 0.034 < m.time < last - 0.03
+    ]
+    if len(flicks) < 4 or abs(flicks[0].time - first) > 0.055:
+        return False
+    if (
+        len({m.width for m in flicks}) < 4
+        or min(np.diff([m.width for m in flicks])) < 0
+    ):
+        return False
+    joint = flicks[0].time
+    heads = [
+        m
+        for m in markers
+        if m.air == "S"
+        and m.air_height == 80
+        and m.stem_confidence > 0.9
+        and not m.air_curve
+        and not m.exterior
+        and not m.width % 2
+        and 0.09 < joint - m.time < 0.78
+    ]
+    if (
+        len({_center(m) for m in heads}) < 2
+        or np.ptp([m.time for m in heads]) > 0.012
+        or len({m.width for m in heads}) != 1
+        or heads[0].width > flicks[0].width
+    ):
+        return False
+    stop = _center_release(view, last, flat=True)
+    if not stop or stop[0] <= flicks[-1].time - 0.016:
+        return False
+    meet = Action(joint, 8 - heads[0].width // 2, heads[0].width, True)
+    end = Action(stop[0], flicks[-1].lane, flicks[-1].width, True)
+    curves = []
+    for m in heads:
+        hit = strands._trace(high, m, meet, scale)
+        if not hit or hit[0] < 0.55:
+            return False
+        curves.append([*strands._fit(m, meet, *hit[1:]), end])
+    for m, curve in zip(heads, curves, strict=True):
+        m.air_curve = tuple((q.time - m.time, q.lane, q.width, 80, True) for q in curve)
+        m.air_confidence = 0.62
+    return True
 
 
 def _gold_edge(f, time, lane, width):
@@ -518,7 +575,11 @@ def _shadow(strip, start, stop):
     for side in (-1, 1):
         inside = src[:, 8 * COL + side * np.arange(8, 14), :2].mean(1)
         outside = src[:, 8 * COL + side * np.arange(20, 25), :2].mean(1)
-        visible.append((outside[:, 0] > 66) & (outside[:, 0] > inside[:, 0] + 15) & (inside[:, 0] > 28))
+        visible.append(
+            (outside[:, 0] > 66)
+            & (outside[:, 0] > inside[:, 0] + 15)
+            & (inside[:, 0] > 28)
+        )
         contact.append(outside[:, 1] - inside[:, 1])
     if np.mean((visible[0] & visible[1])[HZ // 5 :]) < 0.52:
         return
@@ -535,7 +596,10 @@ def covered(strip, high, markers, bars, view):
     """Reconnect centered vertical rails partly concealed by wider simultaneous keys."""
     scale = view.field.seconds / BASE_SECONDS
     for first, last in _green_center(high):
-        if any(m.air in ("S", "H") and _center(m) == 8 and abs(m.time - first) < 0.35 for m in markers):
+        if any(
+            m.air in ("S", "H") and _center(m) == 8 and abs(m.time - first) < 0.35
+            for m in markers
+        ):
             continue
         if any(_center(t) == 8 and first + 0.19 < t.time < last - 0.056 for t in bars):
             continue
@@ -605,7 +669,9 @@ def covered(strip, high, markers, bars, view):
             if existing is None:
                 markers.append(m)
         elif last - first > 1.2:
-            stop = _high_release(view, last)
+            if _flick_merge(high, markers, view, first, last, scale):
+                continue
+            stop = _center_release(view, last)
             if not stop:
                 continue
             m = next(volume._caps(strip, high, scale, [(t0, 8)]), None)
@@ -619,3 +685,80 @@ def covered(strip, high, markers, bars, view):
             m.air_confidence = 0.61
             markers.append(m)
     markers.sort(key=lambda m: (m.time, m.lane))
+
+
+def _cap_at_release(high, m, caps):
+    """A stack of CRUSH faces can hide the last few frames of a steady rail."""
+    x = round(_center(m) * COL)
+    start = round(m.time * HZ)
+    if x < 4 or x + 4 >= high.shape[1] or start < 0:
+        return
+    for b in caps:
+        if not 0.105 < b.time - m.time < 2.5:
+            continue
+        if not (
+            b.lane <= m.lane
+            and m.lane + m.width <= b.lane + b.width
+            and b.width <= m.width + 3
+        ):
+            continue
+        stop = round(b.time * HZ)
+        if stop + 42 > len(high):
+            continue
+        row = high[start + 6 : stop + 42, x - 4 : x + 5].astype("i2")
+        ink = row[:, :, 1] - np.maximum(row[:, :, 0], row[:, :, 2])
+        bright = ink[:, 2:-2].max(1)
+        lit = bright > 22
+        if lit[:-68].mean() < 0.80 or lit[-29:].mean() > 0.10:
+            continue
+        contrast = bright - np.maximum(ink[:, 0], ink[:, -1])
+        if np.mean(contrast[:-68] > 6) >= 0.53:
+            return b
+
+
+def capped_stems(high, markers, boxes, bars, scale):
+    """Distinguish a quiet stationary end from a later action on a different stem."""
+    caps = [b for b in boxes if b.height == 80]
+    if not caps:
+        return
+    found = []
+    for m in markers:
+        if (
+            m.air not in ("S", "H")
+            or m.exterior
+            or m.air_curve
+            or m.air_height not in (None, 80)
+            or m.stem_confidence < 0.8
+        ):
+            continue
+        cap = _cap_at_release(high, m, caps)
+        if not cap or any(
+            m.time + 0.02 < b.time <= cap.time + 0.017
+            and abs(b.level - 5) < 0.25
+            and b.confidence >= 0.6
+            and _span(m) == _span(b)
+            for b in bars
+        ):
+            continue
+        found.append((m, cap.time))
+
+    # Resolve only a weakly classified member of an otherwise consistent
+    # family of stationary, unjudged ends. Leave moving SLIDEs alone.
+    holds = sum(m.air == "H" and m.air_confidence > 0.9 for m, _ in found)
+    coherent = holds >= 3 and not any(
+        m.air == "S" and m.air_confidence >= 0.9 for m, _ in found
+    )
+    for m, stop in found:
+        if coherent and m.air == "S" and m.air_confidence < 0.9:
+            m.air = "H"
+            m.air_confidence = 0.62
+        if m.air != "H" or air._quiet_end(high, m, scale):
+            continue
+        # Prefer the coincident ground judgment over a displaced face from
+        # the middle of the stack. Do not add a judged AIR action.
+        hits = [q.time for q in markers if q.air and abs(q.time - stop) < 0.018]
+        if hits:
+            stop = min(hits, key=lambda t: abs(t - stop))
+        m.air_height = 80
+        m.air_curve = ((stop - m.time, m.lane, m.width, 80, True),)
+        m.air_confidence = min(m.air_confidence, 0.64)

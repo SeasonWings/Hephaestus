@@ -9,7 +9,7 @@ from scipy.ndimage import median_filter
 from scipy.optimize import least_squares
 from scipy.signal import find_peaks
 
-from . import contours, counter
+from . import contours, counter, returns
 from .edges import Marker
 from .paths import _center
 from .projection import COL, HZ
@@ -116,7 +116,7 @@ def _switchbacks(f, group, n):
     return children
 
 
-def restore(f, ps, views, markers=(), orphan=None):
+def restore(f, ps, views, markers=(), orphan=None, *, high=None):
     if markers and orphan is not None:
         _coincident_steps(f, ps, markers, orphan)
     _unison(ps, views)
@@ -169,6 +169,8 @@ def restore(f, ps, views, markers=(), orphan=None):
                 additions = _switchbacks(f, group, n)
                 if additions:
                     ps.extend(additions)
+    if high is not None:
+        returns.split_landings(views, high, ps, markers, count)
 
 
 def _unison(notes, views):

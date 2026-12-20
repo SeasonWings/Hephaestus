@@ -870,6 +870,18 @@ class Studio(QMainWindow):
                 value = round(20 * (self.height_value.value() - 1))
                 if (key == "start" or unchanged) and (value != prior or key in edits):
                     edits[key] = value
+            if unchanged and tag == "S" and edits != original.height_edits:
+                index = self.track.selected
+                if (
+                    original.air == "S"
+                    or self.track.flights.get(index, {}).get("air") == "S"
+                ):
+                    # Editing a height must preserve the detected cap and
+                    # the ordering of any coincident ground markers.
+                    self.checkpoint()
+                    self.project.markers[index] = replace(original, height_edits=edits)
+                    self.edited(index)
+                    return
             self.put(
                 replace(
                     original,
@@ -886,9 +898,13 @@ class Studio(QMainWindow):
                     and abs(original.time - time) < 0.0005,
                     stream=original.stream if same else 0,
                     straight_fan=original.straight_fan if same else False,
-                    recovered_controls=original.recovered_controls if unchanged else None,
-                    air_curve=original.air_curve if unchanged and tag == "S" else (),
-                    air_height=original.air_height if tag == "S" else None,
+                    recovered_controls=original.recovered_controls
+                    if unchanged
+                    else None,
+                    air_curve=original.air_curve
+                    if unchanged and tag == original.air and tag in ("S", "H")
+                    else (),
+                    air_height=original.air_height if tag in ("S", "H") else None,
                     stem_confidence=original.stem_confidence if tag == "S" else 0.0,
                     height_edits=edits,
                 ),

@@ -13,8 +13,8 @@ import av
 import cv2
 import numpy as np
 
+from . import counter, media, rails
 from . import decoration as d
-from . import media
 from .airview import sample
 from .edges import detect
 from .projection import HZ
@@ -336,11 +336,30 @@ def _air_fan(path, src, views, change, markers, group):
     ix, iz = np.unravel_index(np.argmax(both), both.shape)
     if both[ix, iz] < 0.47 or ix >= 13 or iz < 4:
         return
+    # The central EX can hide another cap. Check both outgoing rays and
+    # the count of simultaneous sustains before creating a second parent.
+    split = False
+    if 8 in roots and tips[roots.index(8)].kind == "ex":
+        center = evidence[roots.index(8)]
+        if (
+            min(center[ix, iz], center[-ix - 1, iz]) > 0.48
+            and counter.layers(
+                views.times, counter.sequence(views), change.change, change.resume
+            )
+            == len(roots) + 1
+        ):
+            both = both * (len(roots) - 1) + center + center[::-1]
+            iz = int(np.argmax(both[ix]))
+            split = True
     level = 5 + iz / 2
     used = max((m.hold_stack for m in markers), default=0)
     extra = []
     for tip, x, weight in zip(tips, roots, evidence):
-        lane = ix if x < 8 or (x == 8 and weight[ix, iz] > weight[-ix - 1, iz]) else 30 - ix
+        lane = (
+            ix
+            if x < 8 or (x == 8 and weight[ix, iz] > weight[-ix - 1, iz])
+            else 30 - ix
+        )
         if weight[lane, iz] < 0.34:
             continue
         span = 1 + int(lane % 2)
@@ -371,6 +390,9 @@ def _air_fan(path, src, views, change, markers, group):
             (change.resume - tip.time, int((lane + 1 - span) // 2), span, round((level - 1) * 20), True),
         )
         extra.append(tip)
+        if split and x == 8:
+            used += 1
+            extra.extend(rails.split_center(tip, used))
     if sum(bool(m.air_curve) for m in extra) >= 4:
         markers.extend(extra)
         markers.sort(key=lambda m: (m.time, m.lane))

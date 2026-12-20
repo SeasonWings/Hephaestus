@@ -5,7 +5,7 @@ from dataclasses import replace
 from itertools import pairwise
 
 import numpy as np
-from scipy.ndimage import maximum_filter1d
+from scipy.ndimage import maximum_filter1d, uniform_filter1d
 from scipy.signal import find_peaks
 
 from . import airscroll, airview
@@ -502,6 +502,206 @@ def dedup(ms, v, origin):
     return reject
 
 
+def _blue_faces(ground):
+    """Measure the dark-to-light lip even where the HUD hides an end bevel."""
+    cells = ground[:, 7::16].astype("f")
+    for i in (6, 8, 9):
+        cells += ground[:, i::16]
+    cells *= 0.25
+    top, bottom = cells[:-5], cells[5:]
+
+    def blue(v):
+        return v[:, :, 0] - np.maximum(v[:, :, 1], v[:, :, 2])
+
+    contrast = np.minimum.reduce(
+        [
+            1.6 * blue(top),
+            blue(bottom),
+            bottom[:, :, 0] - top[:, :, 0],
+            bottom[:, :, 0] - 94,
+            175 - top[:, :, 0],
+            150 - bottom[:, :, 2],
+        ]
+    )
+    return np.pad(contrast, ((3, 2), (0, 0)), constant_values=-50)
+
+
+def _inner_bevels(f, j, cells):
+    rim = f[j - 5 : j + 6].min(2)
+    columns = np.arange(1, 22) * 16
+    peaks = rim[:, columns[:, None] + np.arange(-4, 0)].max(2).astype("f")
+    base = rim[:, columns[:, None] + np.arange(-12, -6)].mean(2)
+    edge = np.sort(peaks - np.maximum(57, base), axis=0)[-7:].mean(0)
+    ink = cells[: len(edge)]
+    valid = (edge > 41) & ((ink > 41) | ((ink > 27) & (edge > 65)))
+    if np.count_nonzero(valid[:16]) > 3:
+        return []
+    return [int(i + 1) for i in np.flatnonzero(valid) if i >= 5]
+
+
+def _walls(ground):
+    score = _blue_faces(ground)
+    strength = np.clip(score / 52, 0, 0.97)
+    energy = strength[:, :16].sum(1) + strength[:, -16:].sum(1)
+    rows = []
+    for j in find_peaks(energy, height=8.2, distance=16)[0]:
+        if j < 6 or j + 6 >= len(ground):
+            continue
+        line = score[j - 2 : j + 3].max(0)
+        if max(line[:4].max(), line[-4:].max()) < 42:
+            continue
+        left = _inner_bevels(ground, j, line)
+        right = _inner_bevels(ground[:, ::-1], j, line[::-1])
+        if not left or not right or max(left[0], right[0]) > 16:
+            continue
+        pair = []
+        lsize = max(w for w in left if w <= 16)
+        rsize = max(w for w in right if w <= 16)
+        if max(np.mean(line[:lsize] > 36), np.mean(line[-rsize:] > 36)) >= 0.62:
+            pair = [(-16, lsize), (32 - rsize, rsize)]
+        shared = sorted(set(left) & set(right))
+        doubled = None
+        if len(shared) >= 2:
+            size, stop = shared[:2]
+            if 1 < stop - size < size <= 16:
+                doubled = size, stop - size
+        if pair or doubled:
+            rows.append((j, pair, doubled))
+
+    for j, pair, doubled in rows:
+        # Two blue faces may overlap. Require the second seam on BOTH
+        # sides and the same separation on another row of different width.
+        if doubled:
+            size, dx = doubled
+            if any(
+                9 < abs(j - k) < HZ / 4
+                and other
+                and other[1] == dx
+                and other[0] != size
+                for k, _, other in rows
+            ):
+                pair = [(x, size) for x in (-16, -16 + dx, 32 - size - dx, 32 - size)]
+        if pair:
+            yield float(j / HZ), pair
+
+
+def blue_walls(ground, ms):
+    exterior = [m for m in ms if m.kind == "damage" and isoutside(m)]
+    if not exterior or len(ground) < 12:
+        return set()
+    drop = set()
+    for t, spans in _walls(ground):
+        known = [m for m in exterior if abs(m.time - t) < 0.012]
+        if any(
+            sum(
+                m.lane < x + size and m.lane + m.width > x and m.width < size
+                for m in known
+            )
+            >= 2
+            for x, size in spans
+        ):
+            continue
+        for m in known:
+            if (m.lane, m.width) in spans or m.air or m.stream:
+                continue
+            if (
+                any(
+                    abs(x - m.lane) + abs(x + size - m.lane - m.width) <= 1
+                    for x, size in spans
+                )
+                or len(spans) == 4
+                and any(
+                    m.lane == x and m.lane + m.width == y + size
+                    for x, _ in spans
+                    for y, size in spans
+                )
+            ):
+                drop.add(id(m))
+        for x, size in spans:
+            if not any((m.lane, m.width) == (x, size) for m in known):
+                ms.append(Marker(t, x, size, "damage", 0.63, exterior=True))
+    return drop
+
+
+def _blue_seam(f):
+    # The side facing the camera is white, with a dark blue fill. A
+    # vertical average rejects individual highlights in the background.
+    rim = np.maximum(f[:, 1::16].min(2), f[:, 2::16].min(2)).astype("f")
+    mid = (f[:, 7::16].astype("f") + f[:, 8::16]) * 0.5
+    edge = uniform_filter1d(rim, 6, axis=0)
+    body = uniform_filter1d(mid.min(2), 6, axis=0)
+    blue = uniform_filter1d(mid[:, :, 0] - mid[:, :, 1:].max(2), 6, axis=0)
+    return np.minimum(np.minimum(edge - 63, edge - body), blue * 1.7), body, blue
+
+
+def _small_faces(f):
+    left, body, blue = _blue_seam(f)
+    right = _blue_seam(f[:, ::-1])[0][:, ::-1]
+    for x in (*range(16), *range(27, 48)):
+        for j in find_peaks(left[:, x], height=35, distance=10)[0]:
+            if not 7 <= j < len(f) - 7:
+                continue
+            a = left[j - 2 : j + 3].max(0)
+            b = right[j - 2 : j + 3].max(0)
+            for y in range(max(x, 32) if x >= 16 else x, min(48, x + 6)):
+                if b[y] < 34 or max(a[x], b[y]) < 62:
+                    continue
+                if y > x and max(a[x + 1 : y + 1].max(), b[x:y].max()) > 0.8 * min(
+                    a[x], b[y]
+                ):
+                    continue
+                color = blue[j - 2 : j + 3, x : y + 1].max(0)
+                if color.mean() < 36 or color.min() < 14:
+                    continue
+                if body[j - 2 : j + 2, x : y + 1].min(0).mean() <= 84:
+                    yield float(j / HZ), x - 16, y - x + 1
+                    break
+
+
+def blue_steps(ground, ms):
+    # Follow small moving caps by their own peaks. Several can occur
+    # between two peaks of the brightest pixel of the entire frame.
+    small = [m for m in ms if m.kind == "damage" and m.exterior and m.width <= 6]
+    if len(small) < 2:
+        return
+    found = []
+    for t, x, width in _small_faces(ground):
+        near = [m for m in small if abs(t - m.time) < 0.148]
+        if len(near) < 2 or not any(
+            min(abs(m.lane - x), abs(16 - m.lane - m.width - x)) <= 6 for m in near
+        ):
+            continue
+        if any(
+            abs(t - m.time) < 0.022 and m.lane < x + width and m.lane + m.width > x
+            for m in near
+        ):
+            continue
+        if width == 1 and any(
+            abs(t - m.time) < 0.007 and m.lane + m.width == x and m.width > 1
+            for m in near
+        ):
+            continue
+        found.append(Marker(t, x, width, "damage", 0.61, exterior=True))
+
+    # The avatar may cover the far left seam. Only accept the opposite
+    # width when its inner edge is independently visible in the same row.
+    for m in small + found:
+        if m.lane + m.width != 32 or m.air:
+            continue
+        j = round(m.time * HZ)
+        if j < 7 or j + 7 >= len(ground):
+            continue
+        if any(
+            q.lane < -16 + m.width and abs(q.time - m.time) < 0.013
+            for q in small + found
+        ):
+            continue
+        edge = ground[j - 7 : j + 8, : m.width * 16][:, ::-1]
+        if _blue_seam(edge)[0][4:11, 0].max() > 61:
+            found.append(Marker(m.time, -16, m.width, "damage", 0.60, exterior=True))
+    ms.extend(found)
+
+
 def refine(ground, local, output, views, origin, serial):
     """Refit the last side caps after both long strands and blue keys are known."""
     if views is None or not output:
@@ -512,4 +712,6 @@ def refine(ground, local, output, views, origin, serial):
     fill(ground, pool)
     extra, drop, serial = gold(ground, pool, views, origin, serial)
     drop.update(dedup(pool, views, origin))
+    drop.update(blue_walls(ground, pool))
+    blue_steps(ground, pool)
     return [m for m in output + pool[n:] + extra if id(m) not in drop], serial

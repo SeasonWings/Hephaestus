@@ -75,3 +75,20 @@ $analysis = '.\outputs\probe-reply\analysis.json'
 ~~~powershell
 & $py -m tools.hitomiri.notes $analysis --chart .\reference\chart.c2s --offset 3.75
 ~~~
+
+
+## 连续轨迹与越界
+
+使用**标准宽度**导出的工程。HITOMIRI 适配版可能附加收窄亮带的无判定控制点，适合单独看画面。偏移量与逐点检查相同，全曲共用一个值。
+
+~~~powershell
+& $py -m tools.hitomiri.trajectories $analysis --chart .\reference\chart.c2s --offset 3.75
+~~~
+
+- `slide`、`airslide` 和 `airhold` 按起点、中间点、尾点分段线性插值，计算时间与列位平面的重叠面积。每条线全程只能配对一次，以总交集最大为准，交叉处不能临时换线。`dice` 等于两倍交集除以两边总面积。漏线与多抄都扣分。`over99` 是单条得分至少 99% 的参考轨迹数，分母用 `reference`。
+- `center_mae`、`left_mae`、`right_mae` 是匹配段在共同时间范围内的平均列位绝对误差。`height_mae` 用游戏高度单位表示。高度和判定属性单独核对，不计入俯视面积。
+- `*_outside` 包括任一时刻越出普通 16 列的整条线，不裁切宽度。`*_endpoints` 同时比对首尾位置、宽度、时间。极短跳变对面积的影响很小，需同时看端点和漏检条数。
+- `air_outside_anchor` 和 `air_outside_parent` 统计附着点越界的 AIR，包含箭头。前者要求时间、类型、列位和宽度相符，后者还要求母键类型相符。从场内起飞后越界的长条只计入相应的越界轨迹。
+- `airhold_chain` 要求母键类型、列位、宽度、整串判定与控制属性、各点时间一致。各项事件 F1 采用一对一匹配，时间容差为 ±20 毫秒。没有样本时为 `null`。
+
+跨曲汇总时先累加交集、面积或匹配数，再求比值。请分开列出开发回归集、额外留出集和单独挑选的困难片段。帧级的前景相似度与分层得分不能替代这些谱面指标。

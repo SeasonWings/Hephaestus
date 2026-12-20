@@ -7,11 +7,12 @@ from itertools import pairwise
 import av
 import cv2
 import numpy as np
-from scipy.ndimage import gaussian_filter1d
+from scipy.ndimage import gaussian_filter1d, median_filter
+from scipy.optimize import least_squares
 from scipy.signal import find_peaks
 from scipy.special import expit
 
-from . import vision
+from . import counter, vision
 from .edges import Marker
 from .projection import COL, HZ
 
@@ -122,7 +123,6 @@ def _cutoff(t, frames, start, n):
 
 def expand_chord(path, source, views, markers, predictions):
     """Require three independent observations before replacing a wide merged cap."""
-    from . import counter
     from .media import picture
 
     roots = {
@@ -415,8 +415,6 @@ def _voices(a, b, shape, tails, clk):
 
 def oscillations(strip, markers, views, predictions, clock):
     """Decode rapidly alternating coincident strands from the spatial phase of the ripple."""
-    from . import counter
-
     count = counter.sequence(views)
     if count is None:
         return
@@ -598,8 +596,6 @@ def _same_position(a, b):
 
 def linear_fans(strip, markers, views):
     """Separate shared heads before solving general SLIDE connections."""
-    from . import counter
-
     serial = max((m.stream for m in markers), default=0)
     count = counter.sequence(views)
     removed = set()
@@ -702,4 +698,174 @@ def linear_fans(strip, markers, views):
             extra.append(replace(q, stream=serial))
     if removed:
         markers[:] = [m for m in markers if id(m) not in removed] + extra
+        markers.sort(key=lambda m: (m.time, m.lane))
+
+
+def _breathing_pair(strip, a, b, clock):
+    """Separate two symmetric bands that alternate between a pinch and a split."""
+    lo, hi = round(a.time * HZ) + 15, round(b.time * HZ) - 15
+    if lo < 0 or hi >= len(strip) or hi - lo < HZ // 2:
+        return
+    side = 8 * COL
+    f = strip[lo:hi]
+    blue, green, red = np.moveaxis(np.minimum(f[:, :side], f[:, ::-1][:, :side]).astype("f"), 2, 0)
+    power = green - 0.35 * red - 0.12 * blue
+    crest = (power.argmax(1) + 0.5) / COL
+    # Positive displacement measures the left boundary when the two
+    # centers coincide. Negative displacement measures their separation
+    # when the outer boundaries remain on the field edges.
+    edge = ((blue > 91) & (blue > 0.8 * red)).argmax(1) / COL - 0.22
+    signal = np.where(crest < 7.65, crest - 8, np.maximum(0, edge))
+    good = np.where(crest < 7.65, power.max(1) > 142, power[:, -4:].max(1) > 127)
+    if good.mean() < 0.72:
+        return
+    idx = np.arange(len(signal))
+    smooth = median_filter(np.interp(idx, idx[good], signal[good]), 9)
+    peaks = find_peaks(abs(smooth), height=1, prominence=1.7, distance=42)[0]
+    if not 2 <= len(peaks) <= 25 or not np.any(smooth[peaks] < -1.0):
+        return
+    t = (np.arange(lo, hi) + 0.5) / HZ
+    tips = []
+    for j in peaks:
+        section = slice(max(0, j - 28), j + 29)
+        tx, y = t[section] - t[j], smooth[section]
+
+        def error(params, times=tx, data=y):
+            h, u, p, q = params
+            return h + (times - u) * np.where(times < u, p, q) - data
+
+        sign = np.sign(smooth[j])
+        fit = least_squares(error, [smooth[j], 0, 31 * sign, -31 * sign], loss="soft_l1", f_scale=0.12)
+        h, u, p, q = fit.x
+        if h * p <= 0 or h * q >= 0 or not 1 < abs(h) < 7.72:
+            return
+        tips.append((t[j] + u, h, p, q))
+    times, height, up, down = np.array(tips).T
+    knots = np.column_stack((times, times - height / down)).ravel()
+    knots[1:-1:2] = (knots[1:-1:2] + times[1:] - height[1:] / up[1:]) / 2
+    values = np.where(height < 0, np.rint(height * 2) / 2, np.rint(height))
+    values = np.r_[0, np.column_stack((values, np.zeros_like(values))).ravel()]
+    if np.min(np.diff(np.r_[a.time, knots])) < 0.025 or knots[-1] > b.time + 0.031:
+        return
+
+    def residual(q):
+        return np.interp(t[good], np.r_[a.time, q], values) - signal[good]
+
+    fit = least_squares(
+        residual, knots, loss="soft_l1", f_scale=0.124, bounds=(knots - 0.025, knots + 0.025)
+    )
+    grid = [clock.recording_time(round(clock.tick(time) / 60) * 60) for time in fit.x]
+    if np.mean(abs(residual(grid))) > 0.21 or any(y <= x for x, y in pairwise([a.time, *grid])):
+        return
+    if grid[-1] > b.time + 0.005:
+        return
+    left = [
+        (float(time - a.time), int(max(0, v)), int(16 - abs(v) * 2))
+        for time, v in zip(grid, values[1:], strict=True)
+        if time < b.time - 0.003
+    ]
+    return tuple(left), tuple((dt, 16 - x - w, w) for dt, x, w in left)
+
+
+def _step_pair(strip, head, steps, end):
+    """A fixed centerline under another ribbon with many near-instant jumps."""
+    if len(steps) < 9 or any(m.width < 6 or m.air or m.stream for m in steps):
+        return
+    intervals = [head, *steps, end]
+    gaps = np.diff([m.time for m in intervals])
+    if min(gaps) < 0.04 or max(gaps) > 0.21:
+        return
+    support = []
+    widths = []
+    controls = []
+    for a, b in pairwise(intervals):
+        sample = strip[round(a.time * HZ) + 8 : round(b.time * HZ) - 9]
+        if len(sample) < 4:
+            return
+        blue, green, red = sample.mean(0).T
+        signal = green - 0.4 * red
+        if a is head:
+            lit = np.flatnonzero(blue > 63)
+            if not len(lit):
+                return
+            left = round(lit[0] / COL)
+            width = round((lit[-1] + 1 - lit[0]) / COL)
+            if not 0 <= left < left + width <= 16 or abs(left + width / 2 - 8) < 0.5:
+                return
+            controls.append((0.005, left, width))
+        else:
+            left, width = a.lane, a.width
+            u = ((a.time + b.time) / 2 - head.time) / (end.time - head.time)
+            grad = gaussian_filter1d(blue, 2.25, order=1)
+            edges = (grad - grad[::-1]) / 2
+            x = np.arange(1, 8)[:, None] * (1 - u) + np.linspace(-0.15, 0.43, 14)
+            widths.append(edges[np.rint(x * COL - 0.5).astype(int)].max(1).clip(min=0))
+        i = int((left + width / 2) * COL)
+        if abs(i - 8 * COL) >= COL / 2:
+            peaks = [signal[p - 3 : p + 3].max() - signal[[p - 7, p + 7]].mean() for p in (i, 8 * COL)]
+            support.append(min(peaks) > 18)
+        if (left, width) != (b.lane, b.width):
+            controls.append((b.time - head.time - 0.003, left, width))
+    if len(support) < 7 or np.mean(support) < 0.82:
+        return
+    # The extra edges expand symmetrically from one of the seven centered
+    # integer spans. Demand a measurable lead over the next best fit.
+    scores = np.mean(widths, 0)
+    best = np.argsort(scores)
+    if scores[best[-1]] < 4 or scores[best[-1]] < 1.10 * scores[best[-2]]:
+        return
+    lane = int(best[-1] + 1)
+    return tuple(controls), ((0.003, lane, 16 - 2 * lane),)
+
+
+def shared_bands(strip, markers, views, clock):
+    """Keep coincident full-field caps editable as two independent paths."""
+    visual = [m for m in markers if m.kind.endswith("slide") or m.kind in ("s_end", "s_step")]
+    serial = max((m.stream for m in markers), default=0)
+    extra = []
+    hits = None
+    for i, a in enumerate(visual):
+        if not a.kind.endswith("slide") or a.width != 16 or a.stream or a.exterior or a.timeline:
+            continue
+        steps = []
+        for b in visual[i + 1 :]:
+            if b.time < a.time + 0.01:
+                continue
+            if b.time - a.time > 7 or b.stream or b.exterior or b.timeline:
+                break
+            if b.kind == "s_step":
+                if steps and abs(b.time - steps[-1].time) < 0.01:
+                    if b.confidence > steps[-1].confidence:
+                        steps[-1] = b
+                else:
+                    steps.append(b)
+                continue
+            if b.kind != "s_end" or b.width != 16 or b.air_curve or b.time - a.time < 0.48:
+                break
+            if steps:
+                curves = _step_pair(strip, a, steps, b)
+            else:
+                if hits is None:
+                    hits = counter.sequence(views)
+                if counter.layers(views.times, hits, a.time, b.time) != 2:
+                    break
+                curves = _breathing_pair(strip, a, b, clock)
+            if curves:
+                serial += 1
+                a.stream = b.stream = serial
+                for q in steps:
+                    q.stream = serial
+                a.recovered_controls = curves[0]
+                serial += 1
+                other = replace(b, stream=serial, confidence=0.66)
+                if b.air in ("H", "S"):
+                    other.air = ""
+                    other.air_confidence = 0
+                    other.air_height = None
+                extra.extend(
+                    [replace(a, stream=serial, recovered_controls=curves[1], confidence=0.66), other]
+                )
+            break
+    if extra:
+        markers.extend(extra)
         markers.sort(key=lambda m: (m.time, m.lane))

@@ -138,6 +138,13 @@ def assemble(
     """The offline evaluation and desktop export share the exact same solver."""
     bpm = timing.bpm if timing else None
     outer, markers = outfield.partition(markers)
+    # Apply height overrides after linking. Masking the edits during
+    # reconstruction keeps the same automatic branches and node keys.
+    edited = {}
+    for i, m in enumerate(markers):
+        if m.height_edits:
+            markers[i] = replace(m, height_edits={})
+            edited[id(markers[i])] = m
     if views is not None and ribbons is None:
         ribbons = ribbon.observe(strip)
     notes, orphan = reconstruct(strip, markers, views, ribbons, rank=views is not None)
@@ -153,8 +160,8 @@ def assemble(
         continuity.stitch(ground_map, markers, notes, orphan)
     for p in notes:
         anchor = p.points[-1] if p.points else p.head
-        if anchor.air == "S" and anchor.air_curve:
-            p.air_height = anchor.air_height or 0
+        if anchor.air in ("S", "H") and anchor.air_curve:
+            p.air_height = 80 if anchor.air == "H" else anchor.air_height or 0
             p.air_path = [
                 air.Action(anchor.time + dt, x, width, control, z)
                 for dt, x, width, z, control in anchor.air_curve
@@ -211,11 +218,17 @@ def assemble(
     if outer:
         outfield.rebuild(outer, notes, orphan)
     if views is not None:
-        stacks.restore(strip, notes, views, markers, orphan)
+        stacks.restore(strip, notes, views, markers, orphan, high=high)
+    if edited:
+        # The editor and UGC report use the original marker identities.
+        for p in notes:
+            p.head = edited.get(id(p.head), p.head)
+            p.points = [edited.get(id(q), q) for q in p.points]
+        orphan = [edited.get(id(m), m) for m in orphan]
     # Edits apply to this path alone. Two AIRs may share an observation.
     for path in notes:
         m = path.points[-1] if path.points else path.head
-        if m.air == "S" and m.height_edits and path.air_path:
+        if m.height_edits and path.air_path and ugc.air_kind(path) == "S":
             path.air_height = m.height_edits.get("start", path.air_height)
             path.air_path = [replace(a, height=m.height_edits.get(a.key, a.height)) for a in path.air_path]
     return notes, orphan, unlinked
@@ -671,6 +684,7 @@ def analyze(path, progress=lambda *_: None, bpm=None, downbeat=None, lag=None):
     if views is not None:
         multiplicity.oscillations(strip, markers, views, predicted, timing)
         multiplicity.linear_fans(strip, markers, views)
+        multiplicity.shared_bands(strip, markers, views, timing)
         overlaps.staggered(strip, markers)
         overlaps.flick_jumps(strip, markers, timing)
         overlaps.covered_sweeps(strip, markers, views, bars, timing)
@@ -686,6 +700,9 @@ def analyze(path, progress=lambda *_: None, bpm=None, downbeat=None, lag=None):
         traces = outfield.recover(path, source, field, windows, markers, views, traces)
     if views is not None:
         steady.covered(strip, high, markers, bars, views)
+        steady.capped_stems(high, markers, crushes, bars, field.seconds / BASE_SECONDS)
+        crush_runs.trailing_rails(runs, markers)
+        rails.climbing_forks(views, markers, timing.bpm)
     counts = hud.counters(tail)
     progress(0.95, "整理结果")
     result = Project(
