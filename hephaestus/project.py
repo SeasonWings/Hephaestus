@@ -45,6 +45,7 @@ from . import (
     overlaps,
     panels,
     profiles,
+    pulses,
     rails,
     raised,
     rays,
@@ -227,6 +228,8 @@ def assemble(
         # Resolve multiplicity before giving a single-owner fallback its turn.
         if high is not None:
             air_landing.recover(views, notes, markers, bars)
+            air_landing.paired_taps(views, notes, markers)
+            airjoin.folding_arms(high, notes, boxes, seconds / BASE_SECONDS)
         actions = [q for p in notes for q in p.air_path if not q.control]
 
         def observed(bar):
@@ -438,7 +441,7 @@ class Project:
                 issues.append(
                     {
                         "time": anchor.time,
-                        "reason": "根据多帧画面拟合了 AIR 升降，请核对起落位置与中途高度",
+                        "reason": "根据多帧画面拟合了 AIR 轨迹，请核对起落位置、宽度与中途高度",
                     }
                 )
             elif any(a.height == 0 for a in path.air_path):
@@ -816,6 +819,7 @@ def analyze(path, progress=lambda *_: None, bpm=None, downbeat=None, lag=None):
         air_owners.remove_shadows(markers, bars)
         gold_sweeps.recover(views, strip, markers, bars, timing)
         edge_sustains.recover(views, strip, markers, timing)
+        pulses.recover(views, strip, markers, bars, timing)
         crush_depth.recover(result, camera)
     return result
 

@@ -719,3 +719,82 @@ def shared_arcs(high, paths, actions, scale, sample):
             else:
                 bend = replace(arcs[-1], control=True, time=arcs[-1].time + 0.003)
                 p.air_path = [bend, fan[0 if sign > 0 else -1]]
+
+
+def folding_arms(high, ps, boxes, scale):
+    """Trace four separate rays to a shared, silent end over a central CRUSH."""
+    chords = defaultdict(list)
+    for p in ps:
+        a = p.head
+        if (
+            p.points
+            or p.air_path
+            or a.air != "S"
+            or a.air_height != 80
+            or a.stem_confidence < 0.7
+            or a.air_curve
+            or a.width != 4
+            or a.exterior
+            or a.timeline
+        ):
+            continue
+        chords[a.time].append(p)
+    for t, group in chords.items():
+        group.sort(key=lambda p: p.head.lane)
+        if [p.head.lane for p in group] != [0, 4, 8, 12]:
+            continue
+        ends = [
+            b
+            for b in boxes
+            if not b.timeline
+            and 0.16 < b.time - t < 0.9
+            and b.height == 80
+            and b.lane == 6
+            and b.width == 4
+        ]
+        if len(ends) != 1:
+            continue
+        b = ends[0]
+        ts = np.linspace(t + 0.009, b.time - 0.017, 96)
+        y = np.rint((ts - 0.0071 * scale) * HZ).astype(int)
+        if y[0] < 0 or y[-1] >= len(high):
+            continue
+        blue, g, r = np.moveaxis(high[y].astype(float), 2, 0)
+        light = g - np.maximum(blue, r)
+        sym = gaussian_filter1d(np.minimum(light[:, :128], light[:, :127:-1]), 1, axis=1)
+        pts = []
+        for stamp, l in zip(ts, sym, strict=True):
+            idx = find_peaks(l, height=13, prominence=10, distance=9)[0]
+            if len(idx) != 2:
+                continue
+            ix = (idx[:, None] + np.arange(-4, 5)).clip(0, 127)
+            weights = np.maximum(l[ix] - 8, 0)
+            x = (weights * (ix + 0.5)).sum(1) / weights.sum(1) / COL
+            pts.append([stamp, *x])
+        if len(pts) < 65:
+            continue
+        series = np.array(pts)
+        tt = series[:, 0]
+        center = np.abs(tt - (t + b.time) / 2) < 0.12 * (b.time - t)
+        if (
+            center.sum() < 10
+            or np.median(series[center, 1]) > 0.8
+            or abs(np.median(series[center, 2]) - 2) > 0.3
+        ):
+            continue
+
+        for j in (0, 1):
+            x = series[:, j + 1]
+            a = group[j].head
+            width = np.minimum(4, 2 * x)
+            line = contours.fit(a, b, tt, x, width)
+            controls = [Action(m.time, m.lane, m.width, True, 80) for m in [*line, b]]
+            for side in (j, 3 - j):
+                p = group[side]
+                p.air_path = (
+                    controls
+                    if side == j
+                    else [replace(q, lane=16 - q.lane - q.width) for q in controls]
+                )
+                p.inferred_rail = True
+                p.air_height = 80

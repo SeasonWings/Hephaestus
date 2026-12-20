@@ -192,3 +192,63 @@ def recover(view, ps, ms, bars):
         p.air_path = _curve(a, ts, x, z, bar, pinch)
         p.inferred_rail = bar is None
         p.air_height = 80
+
+
+def _tap_rows(ms):
+    starts = defaultdict(list)
+    ends = defaultdict(list)
+    for m in ms:
+        if m.timeline or m.exterior or m.stream or m.air_curve or m.inferred_duration:
+            continue
+        if m.air == "S" and m.air_height == 80 and m.stem_confidence > 0.83:
+            starts[m.time].append(m)
+        elif m.kind == "tap" and not m.air:
+            ends[m.time].append(m)
+    for t, row in starts.items():
+        if not 2 <= len(row) <= 6:
+            continue
+        for u, taps in ends.items():
+            if not 0.155 < u - t < 0.8 or len(taps) != len(row):
+                continue
+            arms = sorted(row, key=_center)
+            tips = sorted(taps, key=_center)
+            offsets = {
+                m.lane - q.lane for m, q in zip(arms, tips, strict=True) if m.width == q.width
+            }
+            if len(offsets) != 1 or any(
+                m.width != q.width for m, q in zip(arms, tips, strict=True)
+            ):
+                continue
+            if any(m.time > t + 0.012 and m.time < u - 0.018 and m.air in ("S", "H") for m in ms):
+                continue
+            yield arms, tips
+
+
+def paired_taps(view, ps, ms):
+    """Look for simultaneous quiet landings on a translated row of taps."""
+    available = {id(p.points[-1] if p.points else p.head): p for p in ps if not p.air_path}
+    for group, tails in _tap_rows(ms):
+        if any(id(m) not in available for m in group):
+            continue
+        plans = []
+        for m, end in zip(group, tails, strict=True):
+            out = next(_arms(view, m, end.time, [(_center(end), 1)]))
+            cost, ink, times, x, z = out
+            if (
+                cost < 0.65
+                or ink.mean() < 0.76
+                or z[-2] > 3
+                or min(r.mean() for r in np.array_split(ink, 4)) < 0.34
+                or abs(x[-2] - x[-1]) > 1
+                or np.ptp(x) > abs(m.lane - end.lane) + 0.8
+            ):
+                break
+            plans.append(_curve(m, times, x, z, None, False))
+        if len(plans) != len(group):
+            continue
+
+        for m, plan in zip(group, plans, strict=True):
+            p = available.pop(id(m))
+            p.air_path = plan
+            p.air_height = 80
+            p.inferred_rail = True
