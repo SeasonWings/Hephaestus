@@ -1,0 +1,276 @@
+{
+  "traces": [
+    "C06",
+    "C03",
+    "R01",
+    "S03",
+    "B02",
+    "E05",
+    "A07",
+    "M09",
+    "N12",
+    "N03",
+    "Y06",
+    "A01"
+  ],
+  "validation": [
+    "A07",
+    "N12",
+    "R04",
+    "Y04"
+  ],
+  "clips": {
+    "C06": {
+      "source": "videos/2999_04_9.0_GjARTbhEayo.mp4",
+      "chart": "A283/music/music2999/2999_04.c2s",
+      "video_sha256": "7619d7b01f0011779fc99d09e0c1c33fde412d09a1b0f345731b3fb4003fe767",
+      "chart_sha256": "ac2989a0d819374900a553468d4f74df5a4299d338a9f72c4564036e86ae56a2",
+      "offset": 3.774349524825811,
+      "speed": 9.0,
+      "duration": 185.034
+    },
+    "S03": {
+      "source": "supplement/2121_03_9.0_1gC_gznz4d8.mp4",
+      "chart": "A000/music/music2121/2121_03.c2s",
+      "video_sha256": "dd9ae707b7db78623da39391d3fde22f99d195459476bd2bbb717760e9963a01",
+      "chart_sha256": "efe4423a9f200c12f101ac4f8bb2c2edc542e69dfc71f7231005109b1ca74636",
+      "offset": 3.66693194458882,
+      "speed": 9.0,
+      "duration": 177.1448
+    },
+    "A07": {
+      "source": "alt/2854_03_9.0_Lu7uNvMVqls.mp4",
+      "chart": "A000/music/music2854/2854_03.c2s",
+      "video_sha256": "9fe5223aa33e5aa8bb10a436bedfb8423bc49571523b1a75232831e6b926468b",
+      "chart_sha256": "e1dd04a3ac0bfefa424c0722729d540990e34f584d7c7fb37efe74f3709eb374",
+      "offset": 3.737351784557104,
+      "speed": 9.0,
+      "duration": 158.8415
+    },
+    "N12": {
+      "source": "alt/3020_03_9.0__rYRYni-Kuo.mp4",
+      "chart": "A001/music/music3020/3020_03.c2s",
+      "video_sha256": "538ac53209c92315918114cb910d18f8bf894ea3b2480b40ceadfd1edea677a1",
+      "chart_sha256": "ceb809379b356b1f3712928b4f3734c4b35a891750cee888593538b6f265e7af",
+      "offset": 3.73997907361947,
+      "speed": 9.0,
+      "duration": 142.379
+    },
+    "C03": {
+      "source": "videos/8274_05_9.0_XmyzY_cBMRg.mp4",
+      "chart": "A281/music/music8274/8274_05.c2s",
+      "video_sha256": "68a37f080302c948c2642aab6b0f8f949f7d547646be7cac5261234fe8200b57",
+      "chart_sha256": "2b952e6cd4fb9c6ebdfc7853c44c8e8ddf598b531d454df1e9d0dee9daf8548d",
+      "offset": 3.7512571579962968,
+      "speed": 9.0,
+      "duration": 170.5736
+    },
+    "Y06": {
+      "source": "contact/2358_03_9.0_FyD90YA9cqQ.mp4",
+      "chart": "A000/music/music2358/2358_03.c2s",
+      "video_sha256": "ebeeeeafdd0be348c364d9984003d3be9ac285718e4ad53f184477122bf2455d",
+      "chart_sha256": "b2553dcec69d2d468049a5abe4bfc22b7dc3a305c122c6253c376122d37dde83",
+      "offset": 3.7509531184037526,
+      "speed": 9.0,
+      "duration": 121.6898
+    },
+    "B02": {
+      "source": "motion/2230_03_9.0__7B_tMzvwCo.mp4",
+      "chart": "A000/music/music2230/2230_03.c2s",
+      "video_sha256": "48a53cb7a9c79da33b2cbc776b4af3442257c30a2041c6b00df585c0d2b98f25",
+      "chart_sha256": "b924bca432dd85d6b968d2fa064e831725ac13386341697a99b7f65d512d1375",
+      "offset": 3.699950538777436,
+      "speed": 9.0,
+      "duration": 150.357
+    },
+    "N03": {
+      "source": "alt/2440_03_9.0_wrNtO3dBdJo.mp4",
+      "chart": "A000/music/music2440/2440_03.c2s",
+      "video_sha256": "4bc278711585638e24174df448200c6ba9f4aaf3f249d65ec65537e31ff1d962",
+      "chart_sha256": "dce5ac879389a7f4d550106604cb3e924ab0e8419428f01577faa57cc388a444",
+      "offset": 3.684452834924062,
+      "speed": 9.0,
+      "duration": 167.4333
+    },
+    "M09": {
+      "source": "alt/2838_02_9.0_O-fVMSqeO6A.mp4",
+      "chart": "A000/music/music2838/2838_02.c2s",
+      "video_sha256": "fca1a22b7b7a3b66f6af1d12dce909898d4ce0fe5454425acb92f17175bd8857",
+      "chart_sha256": "7b6f15761c9b0659238fe9382ea855b050b57e709218d8788a0fe9a9b146278d",
+      "offset": 3.8043768049776556,
+      "speed": 9.0,
+      "duration": 177.2321
+    },
+    "R01": {
+      "source": "alt/2060_03_9.0_SS8w2zlk36c.mp4",
+      "chart": "A000/music/music2060/2060_03.c2s",
+      "video_sha256": "43222a4299d9fbff21e6ec87fa0160f30d9d3495ce3374ac377d459d28b011cf",
+      "chart_sha256": "98769476da3e2b9eeeb7ae3efa166459edb1bf891d628e844e327d91ac4da311",
+      "offset": 3.4333682429759453,
+      "speed": 9.0,
+      "duration": 143.7227
+    },
+    "E05": {
+      "source": "videos/8259_05_8.0_mT49P2H14r4.mp4",
+      "chart": "A281/music/music8259/8259_05.c2s",
+      "video_sha256": "adc33ff4d4a205d1eda5999e791269b308cbeee73a882223cccdf7a58f71efb7",
+      "chart_sha256": "0cbddcca44773c5e0f6e64b69b3bdbbb3968e1c46e001e3914cddc37a8753dae",
+      "offset": 3.7351776579519114,
+      "speed": 8.0,
+      "duration": 172.6346
+    },
+    "A01": {
+      "source": "alt/2935_03_9.0_SzzWDBTVnmk.mp4",
+      "chart": "A261/music/music2935/2935_03.c2s",
+      "video_sha256": "9f1b2b82442dc22f0e1891c49bb0faa57e9e49df0f6198e3b47c65d68941594e",
+      "chart_sha256": "1c57be6ce45a20481d5ff08a9b34bdfb3d1c03dd654aeacec50ec7c9e766bb92",
+      "offset": 3.771567296249171,
+      "speed": 9.0,
+      "duration": 151.2485
+    },
+    "T04": {
+      "source": "motion/2891_03_9.0_2x48mOiese4.mp4",
+      "chart": "A000/music/music2891/2891_03.c2s",
+      "video_sha256": "54abf454045eb117fe7fdec2e983fb6b745d05af90d7f5892dbd69e709aa6417",
+      "chart_sha256": "b5ca523ce7e93649c5d125aa464443ab9715ecc162d3b73e7a3eaa676a009944",
+      "offset": 3.77351891802003,
+      "speed": 9.0,
+      "duration": 184.0351
+    },
+    "W04": {
+      "source": "verification/1079_03_9.0_6Dv0apKxp9E.mp4",
+      "chart": "A000/music/music1079/1079_03.c2s",
+      "video_sha256": "e3432325c893bab1e81ec518680c9651bc9ec82f61e910877158113a98e4e54a",
+      "chart_sha256": "c63b3a3fb3475eef8adaae87b4aedf2c22962bccb92ead1363264946f057104d",
+      "offset": 3.7292660049597424,
+      "speed": 9.0,
+      "duration": 159.2654
+    },
+    "W03": {
+      "source": "verification/0219_03_9.0_e5iW1nNdXOI.mp4",
+      "chart": "A000/music/music0219/0219_03.c2s",
+      "video_sha256": "412decdb3123ddb194daba7685f7b003dd0f06cff21e03183f658848d1c5d480",
+      "chart_sha256": "b283265f47cd7896a56f9adf94deac223bd4a85e62b86a64721b865e7ef167e4",
+      "offset": 3.6912045081456504,
+      "speed": 9.0,
+      "duration": 157.0595
+    },
+    "R04": {
+      "source": "alt/2846_03_9.0_IamPFLov_Hs.mp4",
+      "chart": "A000/music/music2846/2846_03.c2s",
+      "video_sha256": "304ec423cfbe1609953670390b93a69ad031eb773fd01e390c548627890f0ba1",
+      "chart_sha256": "d87ebb3aed6af87999960d0b565cd488e70502bfe9b1ed95e334c47d21f92ea9",
+      "offset": 3.7213423516849677,
+      "speed": 9.0,
+      "duration": 173.1217
+    },
+    "M01": {
+      "source": "alt/0441_03_9.0_PrzwokO3PNA.mp4",
+      "chart": "A000/music/music0441/0441_03.c2s",
+      "video_sha256": "5222b6a2c0ef79db5d17bf4d65e402ad211f38a5896d6860b08fe5e9203e7365",
+      "chart_sha256": "bf15c43c6ffc8556094b491d0eb49ad37cad74b37c8e287913a640c370959d42",
+      "offset": 3.7318789333850146,
+      "speed": 9.0,
+      "duration": 171.1483
+    },
+    "W07": {
+      "source": "verification/2963_02_8.0_jDjqqkzNlp8.mp4",
+      "chart": "A283/music/music2963/2963_02.c2s",
+      "video_sha256": "10222a8105f4fb84f8fc717bb9219999e6489dff972c5dd2efb7940ff84e1830",
+      "chart_sha256": "a0ace319a867e25b51c3e7b216ff9279522752bfc93ab40bcd62a36d5bafc100",
+      "offset": 3.738797113051017,
+      "speed": 8.0,
+      "duration": 151.3644
+    },
+    "M12": {
+      "source": "alt/1086_02_9.0_E1bZEQuk_ro.mp4",
+      "chart": "A000/music/music1086/1086_02.c2s",
+      "video_sha256": "d677536d0c1bb1a19ae591cffb6ce5863ba6fc5719f764ab79378a383a4decb0",
+      "chart_sha256": "88be2a42c3b68a74698657de82643266b88582a393d404a5b49663428c2e7545",
+      "offset": 3.690905611515045,
+      "speed": 9.0,
+      "duration": 182.0617
+    },
+    "W10": {
+      "source": "verification/1028_03_9.0_Dj00sarCKQM.mp4",
+      "chart": "A000/music/music1028/1028_03.c2s",
+      "video_sha256": "24fb342e0d6177ba8be7148ac51cb8c9bf03ed974d346cbc6dff5ab2de074c87",
+      "chart_sha256": "704dfe0ba1da0960c2f3f78fe71bea00b0bbae05be0047e2a9b2f9c779e61076",
+      "offset": 3.701185163954894,
+      "speed": 9.0,
+      "duration": 139.0963
+    },
+    "T03": {
+      "source": "motion/2889_02_9.0_JGAKZIEeglw.mp4",
+      "chart": "A000/music/music2889/2889_02.c2s",
+      "video_sha256": "13583f1b1976650bb84de1aa1a286b34be4962acd5432c56c0a9e9651a7aec7b",
+      "chart_sha256": "2e04dc957b57b07b2fbe4d0e37b004f1603d4bb1397c8285fc7d937a61310d4d",
+      "offset": 3.756138623257478,
+      "speed": 9.0,
+      "duration": 171.7982
+    },
+    "Y04": {
+      "source": "contact/0676_03_9.0_mhAiottmtuM.mp4",
+      "chart": "A000/music/music0676/0676_03.c2s",
+      "video_sha256": "64d942899b99275132367eef2fcff3362e42dd7b228626618029f697e71ee5c1",
+      "chart_sha256": "5311c14380b58038e857a3b6bdf10164ce20b0bbcb66024ae37567b9530bf946",
+      "offset": 3.6647296975304684,
+      "speed": 9.0,
+      "duration": 164.1823
+    },
+    "Z05": {
+      "source": "alt/2182_03_9.0_J8aEmZETmas.mp4",
+      "chart": "A000/music/music2182/2182_03.c2s",
+      "video_sha256": "36f6421692a103e02c55c409ff4d1c0934a6e714574065064cb965dcb38116b4",
+      "chart_sha256": "b6a9381ff0ee235dd209f8a488edb85a35319b32382af1ec5ad12a5bd27c1635",
+      "offset": 3.699880672420065,
+      "speed": 9.0,
+      "duration": 168.597
+    },
+    "Z09": {
+      "source": "alt/2928_03_9.0_JwM-tcDnZno.mp4",
+      "chart": "A251/music/music2928/2928_03.c2s",
+      "video_sha256": "9d6ba94c326c2fe4282eaf6910d502ebbf0cc7291fb8b22ef816a9b431e9dc6a",
+      "chart_sha256": "a94fce034d2b96a967a63e963ca5e11573315506c957b3079c32d6b130e5cec4",
+      "offset": 3.7380097600320976,
+      "speed": 9.0,
+      "duration": 159.0969
+    },
+    "R02": {
+      "source": "alt/2858_03_9.0_z-cRs6nrSg8.mp4",
+      "chart": "A000/music/music2858/2858_03.c2s",
+      "video_sha256": "9449851beaeff5334163ef0ac70c9d7cab8912a1057d9436fe8bdddb855d4873",
+      "chart_sha256": "a561f6563e083ca3da703aca92db7272f33fa3b2a53c7d6deb2b9a5d2bcf2b86",
+      "offset": 3.771065439234177,
+      "speed": 9.0,
+      "duration": 173.4004
+    },
+    "Y01": {
+      "source": "contact/2722_03_9.0_9ZHm3_GRfe8.mp4",
+      "chart": "A000/music/music2722/2722_03.c2s",
+      "video_sha256": "2a0202aee96ce7af87cb00810d1fac2a30c2c2bd000db44946f51900b53e1d6a",
+      "chart_sha256": "e8731727fc68354194304e6893c74d935a804f9195e607f2d1c89ac0f06bcbd2",
+      "offset": 3.718273980549226,
+      "speed": 9.0,
+      "duration": 152.2702
+    },
+    "C02": {
+      "source": "videos/3025_03_9.0_H-8FZybJH40.mp4",
+      "chart": "A001/music/music3025/3025_03.c2s",
+      "video_sha256": "ffa63a27e642964af69c257d59c40e6618da6489c6e4725832f2ac82915a59eb",
+      "chart_sha256": "634a36e1a0b688afdb53d5835ab212d8d296a68aa03b09d353f921b3174eb562",
+      "offset": 3.7058450061579546,
+      "speed": 9.0,
+      "duration": 158.9573
+    },
+    "E11": {
+      "source": "videos/2888_02_8.0_h9X61xsq7Is.mp4",
+      "chart": "A000/music/music2888/2888_02.c2s",
+      "video_sha256": "697109af2fce2f5d30b8f9f615ad759df89a02801eb1078b8d623cf56420f63f",
+      "chart_sha256": "1383fbe250ab90cd71447f4830e917b1286e883aef7232f0092f28dc7e84bb10",
+      "offset": 3.772649302780628,
+      "speed": 8.0,
+      "duration": 156.6356
+    }
+  }
+}

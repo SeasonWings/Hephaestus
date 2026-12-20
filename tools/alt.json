@@ -1,0 +1,1744 @@
+{
+  "charts": [
+    {
+      "ref": "A01",
+      "chartId": "2935_03",
+      "split": "alt",
+      "title": "天地のうた",
+      "difficulty": "Master",
+      "c2s": "A261/music/music2935/2935_03.c2s",
+      "sha256": "1c57be6ce45a20481d5ff08a9b34bdfb3d1c03dd654aeacec50ec7c9e766bb92",
+      "features": {
+        "s_step": 23,
+        "nonstandard_rail": 92,
+        "nonstandard_action": 76
+      },
+      "judgements": [
+        643,
+        131,
+        685,
+        578,
+        68
+      ],
+      "total": 2105,
+      "videos": [
+        {
+          "videoId": "SzzWDBTVnmk",
+          "watchUrl": "https://www.youtube.com/watch?v=SzzWDBTVnmk",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "A02",
+      "chartId": "0167_04",
+      "split": "alt",
+      "title": "脳漿炸裂ガール",
+      "difficulty": "Ultima",
+      "c2s": "A000/music/music0167/0167_04.c2s",
+      "sha256": "3fd2351c204ae7b54e35132b3f2a58949df401b7aec6c66fa5c605ad04fe0bae",
+      "features": {
+        "s_step": 74,
+        "nonstandard_rail": 6,
+        "nonstandard_action": 58
+      },
+      "judgements": [
+        1219,
+        149,
+        229,
+        303,
+        213
+      ],
+      "total": 2113,
+      "videos": [
+        {
+          "videoId": "mIaYc7ltRxE",
+          "watchUrl": "https://www.youtube.com/watch?v=mIaYc7ltRxE",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "A03",
+      "chartId": "2111_03",
+      "split": "alt",
+      "title": "Radiance",
+      "difficulty": "Master",
+      "c2s": "A000/music/music2111/2111_03.c2s",
+      "sha256": "160bd367ecae3391ac65f1b77ec7c55d2a8f41d00df8586209f2152c43810bad",
+      "features": {
+        "s_step": 26,
+        "nonstandard_rail": 33,
+        "nonstandard_action": 58
+      },
+      "judgements": [
+        885,
+        206,
+        398,
+        591,
+        2
+      ],
+      "total": 2082,
+      "videos": [
+        {
+          "videoId": "eHbZ0DdaLgo",
+          "watchUrl": "https://www.youtube.com/watch?v=eHbZ0DdaLgo",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "A04",
+      "chartId": "2900_03",
+      "split": "alt",
+      "title": "一旦ステイ TONIGHT",
+      "difficulty": "Master",
+      "c2s": "A000/music/music2900/2900_03.c2s",
+      "sha256": "e6edb83d3561fac54a3fa28fe03d33c6968721c65a6cde3e689707dc5a9ec2ab",
+      "features": {
+        "s_step": 33,
+        "nonstandard_rail": 32,
+        "nonstandard_action": 36
+      },
+      "judgements": [
+        986,
+        85,
+        264,
+        998,
+        93
+      ],
+      "total": 2426,
+      "videos": [
+        {
+          "videoId": "C7TVxnS5VmQ",
+          "watchUrl": "https://www.youtube.com/watch?v=C7TVxnS5VmQ",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "A05",
+      "chartId": "2545_03",
+      "split": "alt",
+      "title": "Rush B",
+      "difficulty": "Master",
+      "c2s": "A000/music/music2545/2545_03.c2s",
+      "sha256": "ff739b07809ca8e5326e41cfcb5f40ee4d5ea4aedc16d761a6bec1937976888e",
+      "features": {
+        "s_step": 33,
+        "nonstandard_rail": 24,
+        "nonstandard_action": 24
+      },
+      "judgements": [
+        688,
+        243,
+        278,
+        341,
+        186
+      ],
+      "total": 1736,
+      "videos": [
+        {
+          "videoId": "PPuLe8Gkx84",
+          "watchUrl": "https://www.youtube.com/watch?v=PPuLe8Gkx84",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "A06",
+      "chartId": "0152_04",
+      "split": "alt",
+      "title": "Gustav Battle",
+      "difficulty": "Ultima",
+      "c2s": "A000/music/music0152/0152_04.c2s",
+      "sha256": "30f88b6ea7e72da153702cb2ac9c70f8acf1e02dfba9373be8e98d33b7be00c0",
+      "features": {
+        "s_step": 81,
+        "nonstandard_rail": 13,
+        "nonstandard_action": 19
+      },
+      "judgements": [
+        1199,
+        87,
+        530,
+        763,
+        137
+      ],
+      "total": 2716,
+      "videos": [
+        {
+          "videoId": "apiq6wLhXE4",
+          "watchUrl": "https://www.youtube.com/watch?v=apiq6wLhXE4",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "A07",
+      "chartId": "2854_03",
+      "split": "alt",
+      "title": "カルチャ",
+      "difficulty": "Master",
+      "c2s": "A000/music/music2854/2854_03.c2s",
+      "sha256": "e1dd04a3ac0bfefa424c0722729d540990e34f584d7c7fb37efe74f3709eb374",
+      "features": {
+        "s_step": 17,
+        "nonstandard_rail": 44,
+        "nonstandard_action": 42
+      },
+      "judgements": [
+        970,
+        138,
+        610,
+        370,
+        99
+      ],
+      "total": 2187,
+      "videos": [
+        {
+          "videoId": "Lu7uNvMVqls",
+          "watchUrl": "https://www.youtube.com/watch?v=Lu7uNvMVqls",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "A08",
+      "chartId": "2887_03",
+      "split": "alt",
+      "title": "電光刹歌",
+      "difficulty": "Master",
+      "c2s": "A000/music/music2887/2887_03.c2s",
+      "sha256": "b2c52717f2917e0c93e4982a28205d0df9102cca9a6882cdd64d840b8b9dd49d",
+      "features": {
+        "s_step": 48,
+        "nonstandard_rail": 20,
+        "nonstandard_action": 20
+      },
+      "judgements": [
+        839,
+        56,
+        333,
+        714,
+        148
+      ],
+      "total": 2090,
+      "videos": [
+        {
+          "videoId": "ZWULsq3SSkE",
+          "watchUrl": "https://www.youtube.com/watch?v=ZWULsq3SSkE",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "Z01",
+      "chartId": "0462_04",
+      "split": "alt",
+      "title": "物凄い勢いでけーねが物凄いうた",
+      "difficulty": "Ultima",
+      "c2s": "A000/music/music0462/0462_04.c2s",
+      "sha256": "8cb474fa6e76c6480f5ecfc2bcc065ce703ab47724380b566cbbeab5b208ff7f",
+      "features": {
+        "s_step": 20,
+        "nonstandard_rail": 19,
+        "nonstandard_action": 49
+      },
+      "judgements": [
+        823,
+        107,
+        207,
+        400,
+        72
+      ],
+      "total": 1609,
+      "videos": [
+        {
+          "videoId": "_YpSMseXURg",
+          "watchUrl": "https://www.youtube.com/watch?v=_YpSMseXURg",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "Z02",
+      "chartId": "2857_03",
+      "split": "alt",
+      "title": "Challenger!!",
+      "difficulty": "Master",
+      "c2s": "A000/music/music2857/2857_03.c2s",
+      "sha256": "d972207689187e4eb5a494e29910bcd0108bb4e769c285d7cdb8bf591461aca1",
+      "features": {
+        "s_step": 59,
+        "nonstandard_rail": 47,
+        "nonstandard_action": 44
+      },
+      "judgements": [
+        677,
+        124,
+        309,
+        437,
+        127
+      ],
+      "total": 1674,
+      "videos": [
+        {
+          "videoId": "xbFBW-1e3oI",
+          "watchUrl": "https://www.youtube.com/watch?v=xbFBW-1e3oI",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "Z03",
+      "chartId": "2165_03",
+      "split": "alt",
+      "title": "Valsqotch",
+      "difficulty": "Master",
+      "c2s": "A000/music/music2165/2165_03.c2s",
+      "sha256": "92ab40fc1a2141c0c3a10456edfc8d5ea4baf2cfafe589f43f5217806af967bf",
+      "features": {
+        "s_step": 40,
+        "nonstandard_rail": 1,
+        "nonstandard_action": 40
+      },
+      "judgements": [
+        1195,
+        53,
+        190,
+        379,
+        156
+      ],
+      "total": 1973,
+      "videos": [
+        {
+          "videoId": "_CQBI20jHCQ",
+          "watchUrl": "https://www.youtube.com/watch?v=_CQBI20jHCQ",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "Z04",
+      "chartId": "2968_03",
+      "split": "alt",
+      "title": "PANDORA PARADOXXX",
+      "difficulty": "Master",
+      "c2s": "A283/music/music2968/2968_03.c2s",
+      "sha256": "2cfe5fcc8e6cf9fc09d623b3664b0ccd3970a793de6f1fa4adf281631bc0b356",
+      "features": {
+        "s_step": 52,
+        "nonstandard_rail": 74,
+        "nonstandard_action": 20
+      },
+      "judgements": [
+        1545,
+        490,
+        496,
+        629,
+        254
+      ],
+      "total": 3414,
+      "videos": [
+        {
+          "videoId": "B5BRltzYv8E",
+          "watchUrl": "https://www.youtube.com/watch?v=B5BRltzYv8E",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "Z05",
+      "chartId": "2182_03",
+      "split": "alt",
+      "title": "初音天地開闢神話",
+      "difficulty": "Master",
+      "c2s": "A000/music/music2182/2182_03.c2s",
+      "sha256": "b6a9381ff0ee235dd209f8a488edb85a35319b32382af1ec5ad12a5bd27c1635",
+      "features": {
+        "s_step": 59,
+        "nonstandard_rail": 1,
+        "nonstandard_action": 21
+      },
+      "judgements": [
+        1185,
+        83,
+        470,
+        744,
+        57
+      ],
+      "total": 2539,
+      "videos": [
+        {
+          "videoId": "J8aEmZETmas",
+          "watchUrl": "https://www.youtube.com/watch?v=J8aEmZETmas",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "Z06",
+      "chartId": "2810_03",
+      "split": "alt",
+      "title": "ありふれたせかいせいふく",
+      "difficulty": "Master",
+      "c2s": "A000/music/music2810/2810_03.c2s",
+      "sha256": "8af92ea857c088182d886c29e5a984d83c1e86379f76c7164f000dbe7bea074b",
+      "features": {
+        "s_step": 24,
+        "nonstandard_rail": 8,
+        "nonstandard_action": 18
+      },
+      "judgements": [
+        781,
+        115,
+        289,
+        291,
+        107
+      ],
+      "total": 1583,
+      "videos": [
+        {
+          "videoId": "sNt_3VUS6oE",
+          "watchUrl": "https://www.youtube.com/watch?v=sNt_3VUS6oE",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "Z07",
+      "chartId": "2802_03",
+      "split": "alt",
+      "title": "Crossmythos Rhapsodia",
+      "difficulty": "Master",
+      "c2s": "A000/music/music2802/2802_03.c2s",
+      "sha256": "60b093149907cc95611c59864d9dd7b8ba868feac68516ec14cb2226069471a6",
+      "features": {
+        "s_step": 30,
+        "nonstandard_rail": 17,
+        "nonstandard_action": 17
+      },
+      "judgements": [
+        1848,
+        452,
+        466,
+        800,
+        122
+      ],
+      "total": 3688,
+      "videos": [
+        {
+          "videoId": "eT25vCD36MQ",
+          "watchUrl": "https://www.youtube.com/watch?v=eT25vCD36MQ",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "Z08",
+      "chartId": "2982_03",
+      "split": "alt",
+      "title": "愛して愛して愛して",
+      "difficulty": "Master",
+      "c2s": "A291/music/music2982/2982_03.c2s",
+      "sha256": "7945c7556d19a1308dfabfad6884e8e82cfb32173612145270d17cd6b80012d9",
+      "features": {
+        "s_step": 17,
+        "nonstandard_rail": 9,
+        "nonstandard_action": 8
+      },
+      "judgements": [
+        678,
+        229,
+        573,
+        722,
+        171
+      ],
+      "total": 2373,
+      "videos": [
+        {
+          "videoId": "ZzNeP4HKfVM",
+          "watchUrl": "https://www.youtube.com/watch?v=ZzNeP4HKfVM",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "Z09",
+      "chartId": "2928_03",
+      "split": "alt",
+      "title": "New World",
+      "difficulty": "Master",
+      "c2s": "A251/music/music2928/2928_03.c2s",
+      "sha256": "a94fce034d2b96a967a63e963ca5e11573315506c957b3079c32d6b130e5cec4",
+      "features": {
+        "s_step": 69,
+        "nonstandard_rail": 26,
+        "nonstandard_action": 8
+      },
+      "judgements": [
+        785,
+        46,
+        703,
+        557,
+        48
+      ],
+      "total": 2139,
+      "videos": [
+        {
+          "videoId": "JwM-tcDnZno",
+          "watchUrl": "https://www.youtube.com/watch?v=JwM-tcDnZno",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "Z10",
+      "chartId": "2582_03",
+      "split": "alt",
+      "title": "Ultimate Force",
+      "difficulty": "Master",
+      "c2s": "A000/music/music2582/2582_03.c2s",
+      "sha256": "1ddd48b5a7151481a37f02d9664aa2acd91b4bc6e7a6ca9477493e2ce2922717",
+      "features": {
+        "s_step": 0,
+        "nonstandard_rail": 24,
+        "nonstandard_action": 16
+      },
+      "judgements": [
+        1530,
+        295,
+        357,
+        872,
+        156
+      ],
+      "total": 3210,
+      "videos": [
+        {
+          "videoId": "jR9xRsmpjuE",
+          "watchUrl": "https://www.youtube.com/watch?v=jR9xRsmpjuE",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "L01",
+      "chartId": "0106_03",
+      "split": "alt",
+      "title": "宛城、炎上！！",
+      "difficulty": "Master",
+      "c2s": "A000/music/music0106/0106_03.c2s",
+      "sha256": "bab6872eb480e1a481cf17801093e1a92b11ca3ec594c280606a553e5f1fbcf9",
+      "features": {
+        "s_step": 466,
+        "nonstandard_rail": 0,
+        "nonstandard_action": 0
+      },
+      "judgements": [
+        1452,
+        60,
+        1252,
+        579,
+        251
+      ],
+      "total": 3594,
+      "videos": [
+        {
+          "videoId": "O9ntKxyvSG4",
+          "watchUrl": "https://www.youtube.com/watch?v=O9ntKxyvSG4",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "L02",
+      "chartId": "0934_03",
+      "split": "alt",
+      "title": "紅き魔汁、闇より降りて天啓の響きを導く",
+      "difficulty": "Master",
+      "c2s": "A000/music/music0934/0934_03.c2s",
+      "sha256": "865bf40828c9ce0ec6685421e59424fa5da82e667ff91a88761aa9f517bb8ab3",
+      "features": {
+        "s_step": 360,
+        "nonstandard_rail": 0,
+        "nonstandard_action": 0
+      },
+      "judgements": [
+        1103,
+        143,
+        637,
+        578,
+        159
+      ],
+      "total": 2620,
+      "videos": [
+        {
+          "videoId": "cBO7rk9W3w0",
+          "watchUrl": "https://www.youtube.com/watch?v=cBO7rk9W3w0",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "L03",
+      "chartId": "0342_03",
+      "split": "alt",
+      "title": "オススメ☆♂♀☆でぃすとぴあ",
+      "difficulty": "Master",
+      "c2s": "A000/music/music0342/0342_03.c2s",
+      "sha256": "a153762c455819a325dfd929a17dd813159e04cdbe4f231bb819557319188ea9",
+      "features": {
+        "s_step": 323,
+        "nonstandard_rail": 0,
+        "nonstandard_action": 0
+      },
+      "judgements": [
+        1240,
+        50,
+        473,
+        619,
+        218
+      ],
+      "total": 2600,
+      "videos": [
+        {
+          "videoId": "OgeIA-cKKMs",
+          "watchUrl": "https://www.youtube.com/watch?v=OgeIA-cKKMs",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "L04",
+      "chartId": "2927_02",
+      "split": "alt",
+      "title": "The Music of Violent Eating",
+      "difficulty": "Expert",
+      "c2s": "A251/music/music2927/2927_02.c2s",
+      "sha256": "edac633a1b73d4bf8905a14ddccc0020251329004e9fe9f823c516c7f1a6a263",
+      "features": {
+        "s_step": 283,
+        "nonstandard_rail": 0,
+        "nonstandard_action": 0
+      },
+      "judgements": [
+        874,
+        72,
+        368,
+        85,
+        0
+      ],
+      "total": 1399,
+      "videos": [
+        {
+          "videoId": "1F3mxBwtNv4",
+          "watchUrl": "https://www.youtube.com/watch?v=1F3mxBwtNv4",
+          "speed": 8.0
+        }
+      ]
+    },
+    {
+      "ref": "L05",
+      "chartId": "2743_02",
+      "split": "alt",
+      "title": "ひつぎとふたご",
+      "difficulty": "Expert",
+      "c2s": "A000/music/music2743/2743_02.c2s",
+      "sha256": "dc92656538490818d9b097905e91d0c1d1abb6fddc36e8f72f6a6c2942131334",
+      "features": {
+        "s_step": 244,
+        "nonstandard_rail": 0,
+        "nonstandard_action": 0
+      },
+      "judgements": [
+        504,
+        115,
+        463,
+        302,
+        0
+      ],
+      "total": 1384,
+      "videos": [
+        {
+          "videoId": "068KJRrElBs",
+          "watchUrl": "https://www.youtube.com/watch?v=068KJRrElBs",
+          "speed": 8.0
+        }
+      ]
+    },
+    {
+      "ref": "L06",
+      "chartId": "2882_03",
+      "split": "alt",
+      "title": "しとしとと",
+      "difficulty": "Master",
+      "c2s": "A000/music/music2882/2882_03.c2s",
+      "sha256": "834e3c698a416c9ea15b5553d6137728e3239b2b965860073310361eb1033edc",
+      "features": {
+        "s_step": 244,
+        "nonstandard_rail": 0,
+        "nonstandard_action": 0
+      },
+      "judgements": [
+        1167,
+        137,
+        764,
+        185,
+        77
+      ],
+      "total": 2330,
+      "videos": [
+        {
+          "videoId": "675vyRuu-g0",
+          "watchUrl": "https://www.youtube.com/watch?v=675vyRuu-g0",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "M01",
+      "chartId": "0441_03",
+      "split": "alt",
+      "title": "Kattobi KEIKYU Rider",
+      "difficulty": "Master",
+      "c2s": "A000/music/music0441/0441_03.c2s",
+      "sha256": "bf15c43c6ffc8556094b491d0eb49ad37cad74b37c8e287913a640c370959d42",
+      "features": {
+        "s_step": 387,
+        "nonstandard_rail": 0,
+        "nonstandard_action": 0
+      },
+      "judgements": [
+        1458,
+        146,
+        943,
+        763,
+        290
+      ],
+      "total": 3600,
+      "videos": [
+        {
+          "videoId": "PrzwokO3PNA",
+          "watchUrl": "https://www.youtube.com/watch?v=PrzwokO3PNA",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "M02",
+      "chartId": "3030_02",
+      "split": "alt",
+      "title": "チュウニペンギンのテーマ～左下より愛をこめて～",
+      "difficulty": "Expert",
+      "c2s": "A001/music/music3030/3030_02.c2s",
+      "sha256": "613de202b90531d58c37537bc591103405681a9da3a2262540917c194c9b89cb",
+      "features": {
+        "s_step": 240,
+        "nonstandard_rail": 0,
+        "nonstandard_action": 0
+      },
+      "judgements": [
+        905,
+        160,
+        389,
+        154,
+        0
+      ],
+      "total": 1608,
+      "videos": [
+        {
+          "videoId": "UpQOaT4gGiY",
+          "watchUrl": "https://www.youtube.com/watch?v=UpQOaT4gGiY",
+          "speed": 8.0
+        }
+      ]
+    },
+    {
+      "ref": "M03",
+      "chartId": "0831_03",
+      "split": "alt",
+      "title": "Nijirate Fanatics",
+      "difficulty": "Master",
+      "c2s": "A000/music/music0831/0831_03.c2s",
+      "sha256": "2581f4bd5f27c66a28ae38d42a76b4b0551a13a5698aa5852e4e7faa2618d186",
+      "features": {
+        "s_step": 230,
+        "nonstandard_rail": 0,
+        "nonstandard_action": 0
+      },
+      "judgements": [
+        766,
+        115,
+        775,
+        157,
+        187
+      ],
+      "total": 2000,
+      "videos": [
+        {
+          "videoId": "eDrUI8_Msbs",
+          "watchUrl": "https://www.youtube.com/watch?v=eDrUI8_Msbs",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "M04",
+      "chartId": "1106_02",
+      "split": "alt",
+      "title": "アポカリプスに反逆の焔を焚べろ",
+      "difficulty": "Expert",
+      "c2s": "A000/music/music1106/1106_02.c2s",
+      "sha256": "bf07c1a488dea638e7a59a45c3a778b5aa1c2a1c9f91b780411e5d3a7f554d30",
+      "features": {
+        "s_step": 230,
+        "nonstandard_rail": 0,
+        "nonstandard_action": 0
+      },
+      "judgements": [
+        920,
+        226,
+        469,
+        117,
+        0
+      ],
+      "total": 1732,
+      "videos": [
+        {
+          "videoId": "0xgwHHuBE1w",
+          "watchUrl": "https://www.youtube.com/watch?v=0xgwHHuBE1w",
+          "speed": 8.0
+        }
+      ]
+    },
+    {
+      "ref": "M05",
+      "chartId": "2905_03",
+      "split": "alt",
+      "title": "MORNINGLOOM",
+      "difficulty": "Master",
+      "c2s": "A000/music/music2905/2905_03.c2s",
+      "sha256": "17666433f74ce3972c358ee60c5893fd0e3152c737a15522866293f32c3f819f",
+      "features": {
+        "s_step": 228,
+        "nonstandard_rail": 0,
+        "nonstandard_action": 0
+      },
+      "judgements": [
+        1169,
+        323,
+        418,
+        186,
+        85
+      ],
+      "total": 2181,
+      "videos": [
+        {
+          "videoId": "v8dy-0EJjJk",
+          "watchUrl": "https://www.youtube.com/watch?v=v8dy-0EJjJk",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "M06",
+      "chartId": "0618_02",
+      "split": "alt",
+      "title": "業 -善なる神とこの世の悪について-",
+      "difficulty": "Expert",
+      "c2s": "A000/music/music0618/0618_02.c2s",
+      "sha256": "0f14a5e88f8b8496638b1c88945317f11e0b10513bd94d34ab483bb2b0b73861",
+      "features": {
+        "s_step": 226,
+        "nonstandard_rail": 0,
+        "nonstandard_action": 0
+      },
+      "judgements": [
+        1389,
+        118,
+        622,
+        435,
+        0
+      ],
+      "total": 2564,
+      "videos": [
+        {
+          "videoId": "cBNLO-YmsEM",
+          "watchUrl": "https://www.youtube.com/watch?v=cBNLO-YmsEM",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "M07",
+      "chartId": "2739_02",
+      "split": "alt",
+      "title": "Aether Crest: Celestial",
+      "difficulty": "Expert",
+      "c2s": "A000/music/music2739/2739_02.c2s",
+      "sha256": "d85535b416d8195bd3be84c3e373f92dcee0d04ec09b1caec16ef71099b994c0",
+      "features": {
+        "s_step": 226,
+        "nonstandard_rail": 19,
+        "nonstandard_action": 0
+      },
+      "judgements": [
+        1030,
+        372,
+        901,
+        163,
+        0
+      ],
+      "total": 2466,
+      "videos": [
+        {
+          "videoId": "ow6T0Gm4V-U",
+          "watchUrl": "https://www.youtube.com/watch?v=ow6T0Gm4V-U",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "M08",
+      "chartId": "0804_03",
+      "split": "alt",
+      "title": "燃えてもエンジョイ！宛城、炎上！！",
+      "difficulty": "Master",
+      "c2s": "A000/music/music0804/0804_03.c2s",
+      "sha256": "5cacc394f23711cb11afb203712809f3c0a1d05d587658fd0a2d32e2ce8f8a6f",
+      "features": {
+        "s_step": 217,
+        "nonstandard_rail": 0,
+        "nonstandard_action": 0
+      },
+      "judgements": [
+        1067,
+        168,
+        944,
+        534,
+        287
+      ],
+      "total": 3000,
+      "videos": [
+        {
+          "videoId": "BnRCW8KWRFg",
+          "watchUrl": "https://www.youtube.com/watch?v=BnRCW8KWRFg",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "M09",
+      "chartId": "2838_02",
+      "split": "alt",
+      "title": "神鳴",
+      "difficulty": "Expert",
+      "c2s": "A000/music/music2838/2838_02.c2s",
+      "sha256": "7b6f15761c9b0659238fe9382ea855b050b57e709218d8788a0fe9a9b146278d",
+      "features": {
+        "s_step": 217,
+        "nonstandard_rail": 0,
+        "nonstandard_action": 0
+      },
+      "judgements": [
+        1196,
+        510,
+        689,
+        324,
+        0
+      ],
+      "total": 2719,
+      "videos": [
+        {
+          "videoId": "O-fVMSqeO6A",
+          "watchUrl": "https://www.youtube.com/watch?v=O-fVMSqeO6A",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "M10",
+      "chartId": "0820_02",
+      "split": "alt",
+      "title": "ビッグブリッヂの死闘 -シアトリズムFFAC Arrange- from FFV",
+      "difficulty": "Expert",
+      "c2s": "A000/music/music0820/0820_02.c2s",
+      "sha256": "8fa63d4c1d8d22042a3c5ad151f63a3c9b92bdbb521806a41481ef11ed0f7616",
+      "features": {
+        "s_step": 212,
+        "nonstandard_rail": 0,
+        "nonstandard_action": 0
+      },
+      "judgements": [
+        909,
+        182,
+        453,
+        183,
+        0
+      ],
+      "total": 1727,
+      "videos": [
+        {
+          "videoId": "8uEQS-UvlAk",
+          "watchUrl": "https://www.youtube.com/watch?v=8uEQS-UvlAk",
+          "speed": 8.0
+        }
+      ]
+    },
+    {
+      "ref": "M11",
+      "chartId": "2384_03",
+      "split": "alt",
+      "title": "Exitium",
+      "difficulty": "Master",
+      "c2s": "A000/music/music2384/2384_03.c2s",
+      "sha256": "4facae4434de988a2f3da898f15ab982bc6703b88d30251782d49b2c2c40a8cc",
+      "features": {
+        "s_step": 201,
+        "nonstandard_rail": 0,
+        "nonstandard_action": 0
+      },
+      "judgements": [
+        1295,
+        189,
+        363,
+        387,
+        89
+      ],
+      "total": 2323,
+      "videos": [
+        {
+          "videoId": "D7URwkaW7sA",
+          "watchUrl": "https://www.youtube.com/watch?v=D7URwkaW7sA",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "M12",
+      "chartId": "1086_02",
+      "split": "alt",
+      "title": "祈 -我ら神祖と共に歩む者なり-",
+      "difficulty": "Expert",
+      "c2s": "A000/music/music1086/1086_02.c2s",
+      "sha256": "88be2a42c3b68a74698657de82643266b88582a393d404a5b49663428c2e7545",
+      "features": {
+        "s_step": 199,
+        "nonstandard_rail": 0,
+        "nonstandard_action": 0
+      },
+      "judgements": [
+        1464,
+        256,
+        917,
+        696,
+        0
+      ],
+      "total": 3333,
+      "videos": [
+        {
+          "videoId": "E1bZEQuk_ro",
+          "watchUrl": "https://www.youtube.com/watch?v=E1bZEQuk_ro",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "R01",
+      "chartId": "2060_03",
+      "split": "alt",
+      "title": "蜘蛛の糸",
+      "difficulty": "Master",
+      "c2s": "A000/music/music2060/2060_03.c2s",
+      "sha256": "98769476da3e2b9eeeb7ae3efa166459edb1bf891d628e844e327d91ac4da311",
+      "features": {
+        "s_step": 11,
+        "nonstandard_rail": 10,
+        "nonstandard_action": 18
+      },
+      "judgements": [
+        1236,
+        391,
+        263,
+        487,
+        4
+      ],
+      "total": 2381,
+      "videos": [
+        {
+          "videoId": "SS8w2zlk36c",
+          "watchUrl": "https://www.youtube.com/watch?v=SS8w2zlk36c",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "R02",
+      "chartId": "2858_03",
+      "split": "alt",
+      "title": "Everything Will Be One",
+      "difficulty": "Master",
+      "c2s": "A000/music/music2858/2858_03.c2s",
+      "sha256": "a561f6563e083ca3da703aca92db7272f33fa3b2a53c7d6deb2b9a5d2bcf2b86",
+      "features": {
+        "s_step": 28,
+        "nonstandard_rail": 15,
+        "nonstandard_action": 15
+      },
+      "judgements": [
+        1363,
+        144,
+        583,
+        688,
+        222
+      ],
+      "total": 3000,
+      "videos": [
+        {
+          "videoId": "z-cRs6nrSg8",
+          "watchUrl": "https://www.youtube.com/watch?v=z-cRs6nrSg8",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "R03",
+      "chartId": "0159_04",
+      "split": "alt",
+      "title": "ジングルベル",
+      "difficulty": "Ultima",
+      "c2s": "A000/music/music0159/0159_04.c2s",
+      "sha256": "eb4495fc120c458f98762a7ea2596eb2513b140302da755e96975d12c1b931f8",
+      "features": {
+        "s_step": 29,
+        "nonstandard_rail": 28,
+        "nonstandard_action": 12
+      },
+      "judgements": [
+        949,
+        316,
+        240,
+        872,
+        135
+      ],
+      "total": 2512,
+      "videos": [
+        {
+          "videoId": "-KKeeCenW7w",
+          "watchUrl": "https://www.youtube.com/watch?v=-KKeeCenW7w",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "R04",
+      "chartId": "2846_03",
+      "split": "alt",
+      "title": "Tru'nembra",
+      "difficulty": "Master",
+      "c2s": "A000/music/music2846/2846_03.c2s",
+      "sha256": "d87ebb3aed6af87999960d0b565cd488e70502bfe9b1ed95e334c47d21f92ea9",
+      "features": {
+        "s_step": 14,
+        "nonstandard_rail": 10,
+        "nonstandard_action": 12
+      },
+      "judgements": [
+        1582,
+        429,
+        1154,
+        534,
+        189
+      ],
+      "total": 3888,
+      "videos": [
+        {
+          "videoId": "IamPFLov_Hs",
+          "watchUrl": "https://www.youtube.com/watch?v=IamPFLov_Hs",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "R05",
+      "chartId": "2896_04",
+      "split": "alt",
+      "title": "BOW AND ARROW （アニメ・オープニングver.）",
+      "difficulty": "Ultima",
+      "c2s": "A000/music/music2896/2896_04.c2s",
+      "sha256": "69daee3fbcab00f483cfd819690a3c24dcb5241f372695d01d2b6ff93d5c0b57",
+      "features": {
+        "s_step": 13,
+        "nonstandard_rail": 14,
+        "nonstandard_action": 12
+      },
+      "judgements": [
+        555,
+        118,
+        201,
+        108,
+        136
+      ],
+      "total": 1118,
+      "videos": [
+        {
+          "videoId": "MkVxDdg64t8",
+          "watchUrl": "https://www.youtube.com/watch?v=MkVxDdg64t8",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "R06",
+      "chartId": "3006_03",
+      "split": "alt",
+      "title": "Bling-Bang-Bang-Born",
+      "difficulty": "Master",
+      "c2s": "A001/music/music3006/3006_03.c2s",
+      "sha256": "71008a157078e78904005b617088997106fcff2fab755e887743151c1bdbb4c1",
+      "features": {
+        "s_step": 14,
+        "nonstandard_rail": 9,
+        "nonstandard_action": 9
+      },
+      "judgements": [
+        479,
+        88,
+        228,
+        129,
+        104
+      ],
+      "total": 1028,
+      "videos": [
+        {
+          "videoId": "JZ-Xz6SeI6g",
+          "watchUrl": "https://www.youtube.com/watch?v=JZ-Xz6SeI6g",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "R07",
+      "chartId": "2278_03",
+      "split": "alt",
+      "title": "CELERITAS",
+      "difficulty": "Master",
+      "c2s": "A000/music/music2278/2278_03.c2s",
+      "sha256": "b1db5bbe84393a67b0d2b01a2e3813a46f70612fc8cfc59fd6748efa9d8c46e1",
+      "features": {
+        "s_step": 7,
+        "nonstandard_rail": 8,
+        "nonstandard_action": 8
+      },
+      "judgements": [
+        1153,
+        172,
+        225,
+        375,
+        106
+      ],
+      "total": 2031,
+      "videos": [
+        {
+          "videoId": "cmXx3RQhfPg",
+          "watchUrl": "https://www.youtube.com/watch?v=cmXx3RQhfPg",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "R08",
+      "chartId": "2410_03",
+      "split": "alt",
+      "title": "Invisible Frenzy",
+      "difficulty": "Master",
+      "c2s": "A000/music/music2410/2410_03.c2s",
+      "sha256": "b6fec0feda2cec6b738022ff5fae895d0ccd97beacdac019fe2bbc08b76bcfc1",
+      "features": {
+        "s_step": 21,
+        "nonstandard_rail": 2,
+        "nonstandard_action": 8
+      },
+      "judgements": [
+        1278,
+        256,
+        100,
+        523,
+        166
+      ],
+      "total": 2323,
+      "videos": [
+        {
+          "videoId": "4fiYnMNptUk",
+          "watchUrl": "https://www.youtube.com/watch?v=4fiYnMNptUk",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "R09",
+      "chartId": "2912_03",
+      "split": "alt",
+      "title": "魔法に照らされたアンコール",
+      "difficulty": "Master",
+      "c2s": "A000/music/music2912/2912_03.c2s",
+      "sha256": "c3441e32627fcb880c56b874a1b1b1938a0ddc7a9e8183d6c9824e8da638960b",
+      "features": {
+        "s_step": 43,
+        "nonstandard_rail": 8,
+        "nonstandard_action": 8
+      },
+      "judgements": [
+        680,
+        36,
+        232,
+        146,
+        54
+      ],
+      "total": 1148,
+      "videos": [
+        {
+          "videoId": "E9xxnrL1n1w",
+          "watchUrl": "https://www.youtube.com/watch?v=E9xxnrL1n1w",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "R10",
+      "chartId": "2922_03",
+      "split": "alt",
+      "title": "㋰責任集合体",
+      "difficulty": "Master",
+      "c2s": "A241/music/music2922/2922_03.c2s",
+      "sha256": "6909b4b84449b70e567f9081e312ae3cc9b324de50c756dc5a0e03a782de13b0",
+      "features": {
+        "s_step": 47,
+        "nonstandard_rail": 28,
+        "nonstandard_action": 8
+      },
+      "judgements": [
+        944,
+        98,
+        234,
+        415,
+        65
+      ],
+      "total": 1756,
+      "videos": [
+        {
+          "videoId": "hvbM4Cymdq4",
+          "watchUrl": "https://www.youtube.com/watch?v=hvbM4Cymdq4",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "R11",
+      "chartId": "0818_04",
+      "split": "alt",
+      "title": "ヒバナ",
+      "difficulty": "Ultima",
+      "c2s": "A000/music/music0818/0818_04.c2s",
+      "sha256": "ecb6415dc92478a5eae82347aaeebf0f6998b3d716140521e3d4db7b73a6fb76",
+      "features": {
+        "s_step": 72,
+        "nonstandard_rail": 9,
+        "nonstandard_action": 6
+      },
+      "judgements": [
+        999,
+        76,
+        291,
+        546,
+        83
+      ],
+      "total": 1995,
+      "videos": [
+        {
+          "videoId": "DFrdM4r3Q-M",
+          "watchUrl": "https://www.youtube.com/watch?v=DFrdM4r3Q-M",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "R12",
+      "chartId": "2118_03",
+      "split": "alt",
+      "title": "SQUAD-Phvntom-",
+      "difficulty": "Master",
+      "c2s": "A000/music/music2118/2118_03.c2s",
+      "sha256": "04094516349fcb22c48700827ee13f2463e606a0bca0b2224c2958cbddf2bdad",
+      "features": {
+        "s_step": 62,
+        "nonstandard_rail": 6,
+        "nonstandard_action": 6
+      },
+      "judgements": [
+        1025,
+        89,
+        496,
+        556,
+        192
+      ],
+      "total": 2358,
+      "videos": [
+        {
+          "videoId": "WwKuqkPjAao",
+          "watchUrl": "https://www.youtube.com/watch?v=WwKuqkPjAao",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "N01",
+      "chartId": "0784_03",
+      "split": "alt",
+      "title": "YURUSHITE",
+      "difficulty": "Master",
+      "c2s": "A000/music/music0784/0784_03.c2s",
+      "sha256": "5a9f092299fc11ff7be9a53f1a06877ae779b3890e98abba7d70f9b9dbf90c70",
+      "features": {
+        "s_step": 188,
+        "nonstandard_rail": 0,
+        "nonstandard_action": 0
+      },
+      "judgements": [
+        1104,
+        91,
+        455,
+        436,
+        194
+      ],
+      "total": 2280,
+      "videos": [
+        {
+          "videoId": "cE4SwPIL5gQ",
+          "watchUrl": "https://www.youtube.com/watch?v=cE4SwPIL5gQ",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "N02",
+      "chartId": "0970_03",
+      "split": "alt",
+      "title": "ハードコア・シンドローム",
+      "difficulty": "Master",
+      "c2s": "A000/music/music0970/0970_03.c2s",
+      "sha256": "49fd3b17a46eb898b87d284b9f42f50548547d18dffd10db22e4f69db30ce435",
+      "features": {
+        "s_step": 188,
+        "nonstandard_rail": 0,
+        "nonstandard_action": 0
+      },
+      "judgements": [
+        1181,
+        93,
+        475,
+        596,
+        79
+      ],
+      "total": 2424,
+      "videos": [
+        {
+          "videoId": "pMbCOoKOuKA",
+          "watchUrl": "https://www.youtube.com/watch?v=pMbCOoKOuKA",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "N03",
+      "chartId": "2440_03",
+      "split": "alt",
+      "title": "Superbia",
+      "difficulty": "Master",
+      "c2s": "A000/music/music2440/2440_03.c2s",
+      "sha256": "dce5ac879389a7f4d550106604cb3e924ab0e8419428f01577faa57cc388a444",
+      "features": {
+        "s_step": 182,
+        "nonstandard_rail": 30,
+        "nonstandard_action": 5
+      },
+      "judgements": [
+        1199,
+        271,
+        620,
+        577,
+        109
+      ],
+      "total": 2776,
+      "videos": [
+        {
+          "videoId": "wrNtO3dBdJo",
+          "watchUrl": "https://www.youtube.com/watch?v=wrNtO3dBdJo",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "N04",
+      "chartId": "2641_02",
+      "split": "alt",
+      "title": "マシンガンポエムドール",
+      "difficulty": "Expert",
+      "c2s": "A000/music/music2641/2641_02.c2s",
+      "sha256": "910d0dd844c604cdbee8c82e81516db33a83e90c5c04b03601ce1389c570a08d",
+      "features": {
+        "s_step": 174,
+        "nonstandard_rail": 0,
+        "nonstandard_action": 0
+      },
+      "judgements": [
+        1048,
+        95,
+        353,
+        150,
+        0
+      ],
+      "total": 1646,
+      "videos": [
+        {
+          "videoId": "w8tSvn3QHC0",
+          "watchUrl": "https://www.youtube.com/watch?v=w8tSvn3QHC0",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "N05",
+      "chartId": "2831_03",
+      "split": "alt",
+      "title": "χρόνος",
+      "difficulty": "Master",
+      "c2s": "A000/music/music2831/2831_03.c2s",
+      "sha256": "ca0bd1e5419b34a54020f162ac81eef2e8550fa33c85f2b828aeba0fac134fea",
+      "features": {
+        "s_step": 170,
+        "nonstandard_rail": 9,
+        "nonstandard_action": 0
+      },
+      "judgements": [
+        1141,
+        421,
+        822,
+        427,
+        81
+      ],
+      "total": 2892,
+      "videos": [
+        {
+          "videoId": "A4NfZ-FOiV4",
+          "watchUrl": "https://www.youtube.com/watch?v=A4NfZ-FOiV4",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "N06",
+      "chartId": "2787_02",
+      "split": "alt",
+      "title": "超最終鬼畜妹フランドール・S",
+      "difficulty": "Expert",
+      "c2s": "A000/music/music2787/2787_02.c2s",
+      "sha256": "2b8fc51579b9db1de48f2112c1ef466f813ae28afd1cc8bd880acb068d3a1df5",
+      "features": {
+        "s_step": 168,
+        "nonstandard_rail": 4,
+        "nonstandard_action": 0
+      },
+      "judgements": [
+        818,
+        62,
+        633,
+        597,
+        0
+      ],
+      "total": 2110,
+      "videos": [
+        {
+          "videoId": "SLnY1f0X2wI",
+          "watchUrl": "https://www.youtube.com/watch?v=SLnY1f0X2wI",
+          "speed": 8.0
+        }
+      ]
+    },
+    {
+      "ref": "N07",
+      "chartId": "2957_03",
+      "split": "alt",
+      "title": "ふぁんぶる！",
+      "difficulty": "Master",
+      "c2s": "A281/music/music2957/2957_03.c2s",
+      "sha256": "117f7c16c341ad25e47e135315677486f852535b9d3a39c9070435642b048fcd",
+      "features": {
+        "s_step": 166,
+        "nonstandard_rail": 0,
+        "nonstandard_action": 0
+      },
+      "judgements": [
+        1212,
+        164,
+        490,
+        508,
+        122
+      ],
+      "total": 2496,
+      "videos": [
+        {
+          "videoId": "Pr1oBy5nV1c",
+          "watchUrl": "https://www.youtube.com/watch?v=Pr1oBy5nV1c",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "N08",
+      "chartId": "0472_03",
+      "split": "alt",
+      "title": "Scarlet Lance",
+      "difficulty": "Master",
+      "c2s": "A000/music/music0472/0472_03.c2s",
+      "sha256": "4f223606f4102794f003fb043c796419f751a5070c9ddadbb7d8e6740edb14c0",
+      "features": {
+        "s_step": 165,
+        "nonstandard_rail": 0,
+        "nonstandard_action": 0
+      },
+      "judgements": [
+        1140,
+        41,
+        571,
+        298,
+        164
+      ],
+      "total": 2214,
+      "videos": [
+        {
+          "videoId": "3oIheNGCluw",
+          "watchUrl": "https://www.youtube.com/watch?v=3oIheNGCluw",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "N09",
+      "chartId": "0722_03",
+      "split": "alt",
+      "title": "CITRUS MONSTER",
+      "difficulty": "Master",
+      "c2s": "A000/music/music0722/0722_03.c2s",
+      "sha256": "cf24a56f3c5a30ae530a4618b3964408c2705bd6dbc8e612d8f558a36fd28bed",
+      "features": {
+        "s_step": 164,
+        "nonstandard_rail": 0,
+        "nonstandard_action": 0
+      },
+      "judgements": [
+        1122,
+        90,
+        713,
+        337,
+        115
+      ],
+      "total": 2377,
+      "videos": [
+        {
+          "videoId": "eUpFtV2Tf90",
+          "watchUrl": "https://www.youtube.com/watch?v=eUpFtV2Tf90",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "N10",
+      "chartId": "0834_03",
+      "split": "alt",
+      "title": "せかいせいふく！ゆりあちゃん！",
+      "difficulty": "Master",
+      "c2s": "A000/music/music0834/0834_03.c2s",
+      "sha256": "ca0566b3ec7f16400e4eb5890117b2846a10f8a2da7d2fb9accfe754069b10b5",
+      "features": {
+        "s_step": 163,
+        "nonstandard_rail": 0,
+        "nonstandard_action": 0
+      },
+      "judgements": [
+        974,
+        27,
+        579,
+        604,
+        195
+      ],
+      "total": 2379,
+      "videos": [
+        {
+          "videoId": "3XMmJqoY_bo",
+          "watchUrl": "https://www.youtube.com/watch?v=3XMmJqoY_bo",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "N11",
+      "chartId": "2911_03",
+      "split": "alt",
+      "title": "当たり前田の小野美苗",
+      "difficulty": "Master",
+      "c2s": "A000/music/music2911/2911_03.c2s",
+      "sha256": "6d2b497fe4089738503fba9b9a5277dd42315836d85fef31afb15cf4ae17c326",
+      "features": {
+        "s_step": 160,
+        "nonstandard_rail": 0,
+        "nonstandard_action": 0
+      },
+      "judgements": [
+        1325,
+        81,
+        362,
+        458,
+        96
+      ],
+      "total": 2322,
+      "videos": [
+        {
+          "videoId": "ljBbRlse_CA",
+          "watchUrl": "https://www.youtube.com/watch?v=ljBbRlse_CA",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "N12",
+      "chartId": "3020_03",
+      "split": "alt",
+      "title": "勦滅",
+      "difficulty": "Master",
+      "c2s": "A001/music/music3020/3020_03.c2s",
+      "sha256": "ceb809379b356b1f3712928b4f3734c4b35a891750cee888593538b6f265e7af",
+      "features": {
+        "s_step": 159,
+        "nonstandard_rail": 6,
+        "nonstandard_action": 0
+      },
+      "judgements": [
+        1177,
+        110,
+        626,
+        330,
+        115
+      ],
+      "total": 2358,
+      "videos": [
+        {
+          "videoId": "_rYRYni-Kuo",
+          "watchUrl": "https://www.youtube.com/watch?v=_rYRYni-Kuo",
+          "speed": 9.0
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,241 @@
+{
+  "charts": [
+    {
+      "ref": "S01",
+      "chartId": "0204_04",
+      "split": "supplement",
+      "title": "ちくわパフェだよ☆CKP",
+      "difficulty": "Ultima",
+      "chartLevel": "14",
+      "c2s": "A000/music/music0204/0204_04.c2s",
+      "sha256": "05dbc14ea327363ef33d98064fca3c8946f2c4a9d673d4544125f8b0922a6ff8",
+      "features": {
+        "c288": 1,
+        "AHX-SLD": 1,
+        "AHX-HLD": 6,
+        "d4": 10
+      },
+      "judgements": [
+        991,
+        269,
+        118,
+        549,
+        171
+      ],
+      "total": 2098,
+      "videos": [
+        {
+          "videoId": "c4PHtwID6SY",
+          "watchUrl": "https://www.youtube.com/watch?v=c4PHtwID6SY",
+          "speed": 9.0
+        }
+      ],
+      "note": "仅补充机制，不用于等级 OCR。画面等级可能早于本地版本。"
+    },
+    {
+      "ref": "S02",
+      "chartId": "2289_03",
+      "split": "supplement",
+      "title": "田中",
+      "difficulty": "Master",
+      "chartLevel": "14+",
+      "c2s": "A000/music/music2289/2289_03.c2s",
+      "sha256": "0f504fb74561bc65c676612def488127b052b944ad3a4fef0016bd882b5fbb34",
+      "features": {
+        "d16": 32
+      },
+      "judgements": [
+        1094,
+        65,
+        255,
+        293,
+        95
+      ],
+      "total": 1802,
+      "videos": [
+        {
+          "videoId": "7AVeL2u593w",
+          "watchUrl": "https://www.youtube.com/watch?v=7AVeL2u593w",
+          "speed": 9.0
+        }
+      ],
+      "note": "仅补充机制，不用于等级 OCR。画面等级可能早于本地版本。"
+    },
+    {
+      "ref": "S03",
+      "chartId": "2121_03",
+      "split": "supplement",
+      "title": "Strange Love",
+      "difficulty": "Master",
+      "chartLevel": "15",
+      "c2s": "A000/music/music2121/2121_03.c2s",
+      "sha256": "efe4423a9f200c12f101ac4f8bb2c2edc542e69dfc71f7231005109b1ca74636",
+      "features": {
+        "d4": 21,
+        "d384": 342
+      },
+      "judgements": [
+        1630,
+        446,
+        400,
+        806,
+        144
+      ],
+      "total": 3426,
+      "videos": [
+        {
+          "videoId": "1gC_gznz4d8",
+          "watchUrl": "https://www.youtube.com/watch?v=1gC_gznz4d8",
+          "speed": 9.0
+        }
+      ],
+      "note": "仅补充机制，不用于等级 OCR。画面等级可能早于本地版本。"
+    },
+    {
+      "ref": "S04",
+      "chartId": "2099_03",
+      "split": "supplement",
+      "title": "Don't Fight The Music",
+      "difficulty": "Master",
+      "chartLevel": "14+",
+      "c2s": "A000/music/music2099/2099_03.c2s",
+      "sha256": "687713fd4f007ae8e89cdffe9aaff39e99d4f911a8b636c0066c15649bd0a44e",
+      "features": {
+        "d48": 48,
+        "d4": 1
+      },
+      "judgements": [
+        1303,
+        333,
+        657,
+        659,
+        118
+      ],
+      "total": 3070,
+      "videos": [
+        {
+          "videoId": "1hybnkhzzWc",
+          "watchUrl": "https://www.youtube.com/watch?v=1hybnkhzzWc",
+          "speed": 9.0
+        }
+      ],
+      "note": "仅补充机制，不用于等级 OCR。画面等级可能早于本地版本。"
+    },
+    {
+      "ref": "S05",
+      "chartId": "2218_03",
+      "split": "supplement",
+      "title": "Re：End of a Dream",
+      "difficulty": "Master",
+      "chartLevel": "15",
+      "c2s": "A000/music/music2218/2218_03.c2s",
+      "sha256": "90232c16bd0fd69f2f12319928fb23e6bec4ce7f507a9a8eeba6b23434a38a34",
+      "features": {
+        "AHX-FLK": 4
+      },
+      "judgements": [
+        1382,
+        107,
+        209,
+        347,
+        115
+      ],
+      "total": 2160,
+      "videos": [
+        {
+          "videoId": "pcvezQV3QrY",
+          "watchUrl": "https://www.youtube.com/watch?v=pcvezQV3QrY",
+          "speed": 9.0
+        }
+      ],
+      "note": "仅补充机制，不用于等级 OCR。画面等级可能早于本地版本。"
+    },
+    {
+      "ref": "S06",
+      "chartId": "0132_04",
+      "split": "supplement",
+      "title": "イカサマライフゲイム",
+      "difficulty": "Ultima",
+      "chartLevel": "14",
+      "c2s": "A000/music/music0132/0132_04.c2s",
+      "sha256": "ce1d91b97b6b4d18a5781bc08c6b476aab5704ef7bad3bf674a7dd9319399580",
+      "features": {
+        "AHX-AHD": 3
+      },
+      "judgements": [
+        1110,
+        174,
+        317,
+        401,
+        133
+      ],
+      "total": 2135,
+      "videos": [
+        {
+          "videoId": "PWpOJFIa4h0",
+          "watchUrl": "https://www.youtube.com/watch?v=PWpOJFIa4h0",
+          "speed": 9.0
+        }
+      ],
+      "note": "仅补充机制，不用于等级 OCR。画面等级可能早于本地版本。"
+    },
+    {
+      "ref": "S07",
+      "chartId": "2210_03",
+      "split": "supplement",
+      "title": "Scythe of Death",
+      "difficulty": "Master",
+      "chartLevel": "15",
+      "c2s": "A000/music/music2210/2210_03.c2s",
+      "sha256": "8345eaa752e92b7e1ad98fcda198ffc34dd9252629c86c1c0a94908ad335598b",
+      "features": {
+        "zASC": 2
+      },
+      "judgements": [
+        1469,
+        161,
+        139,
+        348,
+        85
+      ],
+      "total": 2202,
+      "videos": [
+        {
+          "videoId": "t60r9IyIAyc",
+          "watchUrl": "https://www.youtube.com/watch?v=t60r9IyIAyc",
+          "speed": 9.0
+        }
+      ],
+      "note": "仅补充机制，不用于等级 OCR。画面等级可能早于本地版本。"
+    },
+    {
+      "ref": "S08",
+      "chartId": "2442_03",
+      "split": "supplement",
+      "title": "βlαnoir",
+      "difficulty": "Master",
+      "chartLevel": "15",
+      "c2s": "A000/music/music2442/2442_03.c2s",
+      "sha256": "2c9b54b3dc3584b90d5b08e398b4e55a392278779e13484323a2d14b00fa560c",
+      "features": {
+        "dcm": 1
+      },
+      "judgements": [
+        1348,
+        152,
+        576,
+        411,
+        77
+      ],
+      "total": 2564,
+      "videos": [
+        {
+          "videoId": "lTmIqHiwA7g",
+          "watchUrl": "https://www.youtube.com/watch?v=lTmIqHiwA7g",
+          "speed": 9.0
+        }
+      ],
+      "note": "仅补充机制，不用于等级 OCR。画面等级可能早于本地版本。"
+    }
+  ]
+}

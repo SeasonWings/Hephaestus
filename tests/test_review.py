@@ -1,0 +1,82 @@
+"""Qt interaction on overlapping SLIDE steps. No video, sound or external window."""
+
+from types import SimpleNamespace
+
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QMenu
+
+from hephaestus.edges import Marker
+from hephaestus.rhythm import Timing
+from hephaestus.studio import Studio
+from hephaestus.views import Track
+
+
+def test_clicks_cycle_through_coincident_steps_but_only_empty_space_creates_a_tap():
+    app = QApplication.instance() or QApplication(["test", "-platform", "offscreen"])
+    track = Track()
+    track.resize(406, 600)
+    track.set_layer(2)
+    marks = [Marker(0.5, 4, 4, "s_step", 1.0, stream=i) for i in (1, 2)]
+    track.project = SimpleNamespace(markers=marks, timing=Timing(120, 0, 0, 1, 1, 0), strip=None)
+    track.time = 0.5
+    events = []
+
+    def select(index):
+        track.selected = index
+        events.append(index)
+
+    track.select.connect(select)
+    track.add.connect(lambda *_: events.append("tap"))
+    track.show()
+    app.processEvents()
+    y, pitch = track.scene()
+    p = QPoint(round(track.left + 6 * pitch), round(y))
+    try:
+        QTest.mouseClick(track, Qt.MouseButton.LeftButton, pos=p)
+        QTest.mouseDClick(track, Qt.MouseButton.LeftButton, pos=p)
+        assert events == [0, 1]
+        QTest.mouseDClick(track, Qt.MouseButton.LeftButton, pos=p + QPoint(0, 50))
+        assert events == [0, 1, "tap"]
+    finally:
+        track.close()
+
+
+def test_shared_marker_can_navigate_to_second_origin(monkeypatch):
+    app = QApplication.instance() or QApplication(["test", "-platform", "offscreen"])
+    window = Studio()
+    markers = [
+        Marker(0.1, 1, 2, "slide", 1),
+        Marker(0.1, 13, 2, "slide", 1),
+        Marker(0.3, 7, 2, "s_step", 1),
+    ]
+    window.project = window.track.project = SimpleNamespace(
+        markers=markers, timing=Timing(120, 0, 0, 1, 1, 0)
+    )
+    events = [
+        {
+            "kind": "slide",
+            "tick": 96,
+            "lane": m.lane,
+            "width": 2,
+            "no_line": False,
+            "children": [{"tick": 288, "lane": 7, "width": 2}],
+            "marker_ids": [i, 2],
+        }
+        for i, m in enumerate(markers[:2])
+    ]
+    selected = []
+    monkeypatch.setattr(window, "select", selected.append)
+    try:
+        window.track.set_paths([events[0], *events])
+        window.track.selected = 2
+        window.update_connections(2)
+        window.origin_button.click()
+        menu = app.activePopupWidget()
+        assert isinstance(menu, QMenu)
+        menu.setActiveAction(menu.actions()[1])
+        QTest.keyClick(menu, Qt.Key.Key_Return)
+        assert selected == [1]
+    finally:
+        window.close()
+        app.processEvents()

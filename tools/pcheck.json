@@ -1,0 +1,190 @@
+{
+  "charts": [
+    {
+      "ref": "P01",
+      "chartId": "0407_02",
+      "split": "pcheck",
+      "title": "混沌を越えし我らが神聖なる調律主を讃えよ",
+      "difficulty": "Expert",
+      "chartLevel": "14",
+      "c2s": "A000/music/music0407/0407_02.c2s",
+      "sha256": "b9e21375449e52ef0c72415b868faf1a7fffb64bd647193637dd53fb38c55414",
+      "features": {
+        "s_step": 131,
+        "s_end": 95,
+        "exslide": 0,
+        "slide": 95
+      },
+      "judgements": [
+        1380,
+        150,
+        231,
+        389,
+        0
+      ],
+      "total": 2150,
+      "videos": [
+        {
+          "videoId": "MERyrx8PWvU",
+          "watchUrl": "https://www.youtube.com/watch?v=MERyrx8PWvU",
+          "speed": 9
+        }
+      ]
+    },
+    {
+      "ref": "P02",
+      "chartId": "2338_02",
+      "split": "pcheck",
+      "title": "Disruptor Array",
+      "difficulty": "Expert",
+      "chartLevel": "14",
+      "c2s": "A000/music/music2338/2338_02.c2s",
+      "sha256": "a055ab4058e7f2748c01e405d109fcfe6737109031cc2a808a127592d4a4b062",
+      "features": {
+        "s_step": 103,
+        "s_end": 64,
+        "exslide": 0,
+        "slide": 64
+      },
+      "judgements": [
+        1304,
+        67,
+        517,
+        384,
+        0
+      ],
+      "total": 2272,
+      "videos": [
+        {
+          "videoId": "M824dGZccLQ",
+          "watchUrl": "https://www.youtube.com/watch?v=M824dGZccLQ",
+          "speed": 9
+        }
+      ]
+    },
+    {
+      "ref": "P03",
+      "chartId": "2475_02",
+      "split": "pcheck",
+      "title": "Chaotic Ørder",
+      "difficulty": "Expert",
+      "chartLevel": "14",
+      "c2s": "A000/music/music2475/2475_02.c2s",
+      "sha256": "1e3977201babacb62b6b12b7679c8acc63eb220baa7e3ecb93fe34f7cbd6da1a",
+      "features": {
+        "s_step": 98,
+        "s_end": 82,
+        "exslide": 42,
+        "slide": 40
+      },
+      "judgements": [
+        1234,
+        114,
+        351,
+        255,
+        0
+      ],
+      "total": 1954,
+      "videos": [
+        {
+          "videoId": "SPfe_gY1GPY",
+          "watchUrl": "https://www.youtube.com/watch?v=SPfe_gY1GPY",
+          "speed": 9
+        }
+      ]
+    },
+    {
+      "ref": "P04",
+      "chartId": "2711_03",
+      "split": "pcheck",
+      "title": "The Devil Incarnate",
+      "difficulty": "Master",
+      "chartLevel": "15",
+      "c2s": "A000/music/music2711/2711_03.c2s",
+      "sha256": "b9962bf171b39fd6fd3deab562aceb380bf284aa76b3d03d0ea617ec19787e23",
+      "features": {
+        "s_step": 95,
+        "s_end": 64,
+        "exslide": 45,
+        "slide": 19
+      },
+      "judgements": [
+        1687,
+        88,
+        187,
+        690,
+        248
+      ],
+      "total": 2900,
+      "videos": [
+        {
+          "videoId": "vWKC2bzkgUM",
+          "watchUrl": "https://www.youtube.com/watch?v=vWKC2bzkgUM",
+          "speed": 9
+        }
+      ]
+    },
+    {
+      "ref": "P05",
+      "chartId": "0499_03",
+      "split": "pcheck",
+      "title": "Caliburne ～Story of the Legendary sword～",
+      "difficulty": "Master",
+      "chartLevel": "14+",
+      "c2s": "A000/music/music0499/0499_03.c2s",
+      "sha256": "f25e178bb4522b053a4e9ccb29c12b35472e731fe9272cbf24aab1515a91e203",
+      "features": {
+        "s_step": 95,
+        "s_end": 81,
+        "exslide": 0,
+        "slide": 81
+      },
+      "judgements": [
+        1003,
+        267,
+        400,
+        515,
+        185
+      ],
+      "total": 2370,
+      "videos": [
+        {
+          "videoId": "X5fkHIi4F30",
+          "watchUrl": "https://www.youtube.com/watch?v=X5fkHIi4F30",
+          "speed": 9
+        }
+      ]
+    },
+    {
+      "ref": "P06",
+      "chartId": "2763_02",
+      "split": "pcheck",
+      "title": "躯樹の墓守",
+      "difficulty": "Expert",
+      "chartLevel": "13+",
+      "c2s": "A000/music/music2763/2763_02.c2s",
+      "sha256": "92838d2d59b53d1a870fd863052a7aedae30a825b0886ce88271fdb63e8eae01",
+      "features": {
+        "s_step": 95,
+        "s_end": 76,
+        "exslide": 27,
+        "slide": 49
+      },
+      "judgements": [
+        819,
+        129,
+        499,
+        243,
+        0
+      ],
+      "total": 1690,
+      "videos": [
+        {
+          "videoId": "9EtK37nxocw",
+          "watchUrl": "https://www.youtube.com/watch?v=9EtK37nxocw",
+          "speed": 8
+        }
+      ]
+    }
+  ]
+}

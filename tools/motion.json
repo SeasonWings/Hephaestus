@@ -1,0 +1,407 @@
+{
+  "charts": [
+    {
+      "ref": "T01",
+      "chartId": "1107_02",
+      "split": "motion",
+      "title": "AstrøNotes.",
+      "difficulty": "Expert",
+      "chartLevel": "13+",
+      "c2s": "A000/music/music1107/1107_02.c2s",
+      "sha256": "3fa4edca4effac404d9f5ecf49ee5d3284548132874415352fc56b82bd48f831",
+      "features": {
+        "s_step": 269,
+        "s_end": 94,
+        "exslide": 0,
+        "slide": 94
+      },
+      "judgements": [
+        738,
+        166,
+        698,
+        257,
+        0
+      ],
+      "total": 1859,
+      "videos": [
+        {
+          "videoId": "YL4gUyjwzpw",
+          "watchUrl": "https://www.youtube.com/watch?v=YL4gUyjwzpw",
+          "speed": 8.0
+        }
+      ]
+    },
+    {
+      "ref": "T02",
+      "chartId": "2648_02",
+      "split": "motion",
+      "title": "Tuatha Dé Danann",
+      "difficulty": "Expert",
+      "chartLevel": "14",
+      "c2s": "A000/music/music2648/2648_02.c2s",
+      "sha256": "88c779e3c400982d4b2da1c853d201e3b3bbb2c4f41486ac48f08fd2b07a7389",
+      "features": {
+        "s_step": 180,
+        "s_end": 82,
+        "exslide": 47,
+        "slide": 35
+      },
+      "judgements": [
+        961,
+        314,
+        511,
+        457,
+        0
+      ],
+      "total": 2243,
+      "videos": [
+        {
+          "videoId": "JD1By1wFkuk",
+          "watchUrl": "https://www.youtube.com/watch?v=JD1By1wFkuk",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "T03",
+      "chartId": "2889_02",
+      "split": "motion",
+      "title": "Deep Blue",
+      "difficulty": "Expert",
+      "chartLevel": "14+",
+      "c2s": "A000/music/music2889/2889_02.c2s",
+      "sha256": "2e04dc957b57b07b2fbe4d0e37b004f1603d4bb1397c8285fc7d937a61310d4d",
+      "features": {
+        "s_step": 98,
+        "s_end": 250,
+        "exslide": 180,
+        "slide": 70
+      },
+      "judgements": [
+        1220,
+        0,
+        963,
+        462,
+        0
+      ],
+      "total": 2645,
+      "videos": [
+        {
+          "videoId": "JGAKZIEeglw",
+          "watchUrl": "https://www.youtube.com/watch?v=JGAKZIEeglw",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "T04",
+      "chartId": "2891_03",
+      "split": "motion",
+      "title": "創 -汝ら新世界へ歩む者なり-",
+      "difficulty": "Master",
+      "chartLevel": "15+",
+      "c2s": "A000/music/music2891/2891_03.c2s",
+      "sha256": "b5ca523ce7e93649c5d125aa464443ab9715ecc162d3b73e7a3eaa676a009944",
+      "features": {
+        "s_step": 78,
+        "s_end": 162,
+        "exslide": 147,
+        "slide": 15
+      },
+      "judgements": [
+        2319,
+        294,
+        896,
+        1198,
+        293
+      ],
+      "total": 5000,
+      "videos": [
+        {
+          "videoId": "2x48mOiese4",
+          "watchUrl": "https://www.youtube.com/watch?v=2x48mOiese4",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "T05",
+      "chartId": "0486_03",
+      "split": "motion",
+      "title": "VERTeX",
+      "difficulty": "Master",
+      "chartLevel": "14+",
+      "c2s": "A000/music/music0486/0486_03.c2s",
+      "sha256": "2596b1c17c06a329af9aa151e596b9d700fb3e406a16a775270251e167d27cbb",
+      "features": {
+        "s_step": 157,
+        "s_end": 108,
+        "exslide": 0,
+        "slide": 108
+      },
+      "judgements": [
+        1019,
+        11,
+        684,
+        428,
+        137
+      ],
+      "total": 2279,
+      "videos": [
+        {
+          "videoId": "0KS8UOhxY9w",
+          "watchUrl": "https://www.youtube.com/watch?v=0KS8UOhxY9w",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "T06",
+      "chartId": "1094_03",
+      "split": "motion",
+      "title": "[CRYSTAL_ACCESS]",
+      "difficulty": "Master",
+      "chartLevel": "14+",
+      "c2s": "A000/music/music1094/1094_03.c2s",
+      "sha256": "0abfdf9eefbbc9974f9b3db0234df1a2845de2053f29128a3b6c8f7fbb13b738",
+      "features": {
+        "s_step": 85,
+        "s_end": 122,
+        "exslide": 0,
+        "slide": 122
+      },
+      "judgements": [
+        965,
+        121,
+        573,
+        306,
+        123
+      ],
+      "total": 2088,
+      "videos": [
+        {
+          "videoId": "_8VtNo3Jg8o",
+          "watchUrl": "https://www.youtube.com/watch?v=_8VtNo3Jg8o",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "T07",
+      "chartId": "2956_03",
+      "split": "motion",
+      "title": "ウルトラトレーラー",
+      "difficulty": "Master",
+      "chartLevel": "13+",
+      "c2s": "A281/music/music2956/2956_03.c2s",
+      "sha256": "cc11572f231cdf76c6c6f2a018a9c1dbcc1bf20acd69becfc425508cefe76aec",
+      "features": {
+        "s_step": 120,
+        "s_end": 118,
+        "exslide": 40,
+        "slide": 78
+      },
+      "judgements": [
+        1024,
+        216,
+        407,
+        633,
+        143
+      ],
+      "total": 2423,
+      "videos": [
+        {
+          "videoId": "NgawflGtNcs",
+          "watchUrl": "https://www.youtube.com/watch?v=NgawflGtNcs",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "T08",
+      "chartId": "0637_03",
+      "split": "motion",
+      "title": "きゅうりバーにダイブ",
+      "difficulty": "Master",
+      "chartLevel": "14",
+      "c2s": "A000/music/music0637/0637_03.c2s",
+      "sha256": "698b422fde58898c34b295fdf06853ecef7e1509a4364ec5cb77ae02b9297278",
+      "features": {
+        "s_step": 24,
+        "s_end": 152,
+        "exslide": 0,
+        "slide": 152
+      },
+      "judgements": [
+        859,
+        437,
+        225,
+        209,
+        30
+      ],
+      "total": 1760,
+      "videos": [
+        {
+          "videoId": "kCJ2pOVPLFQ",
+          "watchUrl": "https://www.youtube.com/watch?v=kCJ2pOVPLFQ",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "B01",
+      "chartId": "2295_02",
+      "split": "motion",
+      "title": "Viyella's Scream",
+      "difficulty": "Expert",
+      "chartLevel": "13+",
+      "c2s": "A000/music/music2295/2295_02.c2s",
+      "sha256": "51d153e00131ecebf5514ebdd3fcbe5727ff4254824b51e03be7417b2d7c08f5",
+      "features": {
+        "s_step": 211,
+        "s_end": 89,
+        "exslide": 22,
+        "slide": 67
+      },
+      "judgements": [
+        946,
+        309,
+        499,
+        103,
+        0
+      ],
+      "total": 1857,
+      "videos": [
+        {
+          "videoId": "jdGyrpyxZUg",
+          "watchUrl": "https://www.youtube.com/watch?v=jdGyrpyxZUg",
+          "speed": 8.0
+        }
+      ]
+    },
+    {
+      "ref": "B02",
+      "chartId": "2230_03",
+      "split": "motion",
+      "title": "#SUP3RORBITAL",
+      "difficulty": "Master",
+      "chartLevel": "14+",
+      "c2s": "A000/music/music2230/2230_03.c2s",
+      "sha256": "b924bca432dd85d6b968d2fa064e831725ac13386341697a99b7f65d512d1375",
+      "features": {
+        "s_step": 132,
+        "s_end": 89,
+        "exslide": 0,
+        "slide": 89
+      },
+      "judgements": [
+        1223,
+        193,
+        575,
+        617,
+        108
+      ],
+      "total": 2716,
+      "videos": [
+        {
+          "videoId": "_7B_tMzvwCo",
+          "watchUrl": "https://www.youtube.com/watch?v=_7B_tMzvwCo",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "B03",
+      "chartId": "2161_02",
+      "split": "motion",
+      "title": "POTENTIAL",
+      "difficulty": "Expert",
+      "chartLevel": "14",
+      "c2s": "A000/music/music2161/2161_02.c2s",
+      "sha256": "da58512ceb4db46ed1a0d04e60aa839692a62f5d047f1428b063d2b8224c93ce",
+      "features": {
+        "s_step": 118,
+        "s_end": 42,
+        "exslide": 0,
+        "slide": 42
+      },
+      "judgements": [
+        1041,
+        164,
+        432,
+        287,
+        0
+      ],
+      "total": 1924,
+      "videos": [
+        {
+          "videoId": "mWIqOZJ4oOI",
+          "watchUrl": "https://www.youtube.com/watch?v=mWIqOZJ4oOI",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "B04",
+      "chartId": "0552_03",
+      "split": "motion",
+      "title": "Gate of Doom",
+      "difficulty": "Master",
+      "chartLevel": "14+",
+      "c2s": "A000/music/music0552/0552_03.c2s",
+      "sha256": "22ebcd901b24300b99245bf62178176337a06ec60f948422f4df249cab599198",
+      "features": {
+        "s_step": 94,
+        "s_end": 73,
+        "exslide": 0,
+        "slide": 73
+      },
+      "judgements": [
+        1234,
+        283,
+        633,
+        452,
+        203
+      ],
+      "total": 2805,
+      "videos": [
+        {
+          "videoId": "N4zwR4u5bNI",
+          "watchUrl": "https://www.youtube.com/watch?v=N4zwR4u5bNI",
+          "speed": 9.0
+        }
+      ]
+    },
+    {
+      "ref": "B05",
+      "chartId": "2744_02",
+      "split": "motion",
+      "title": "Crush the Dystopia",
+      "difficulty": "Expert",
+      "chartLevel": "13",
+      "c2s": "A000/music/music2744/2744_02.c2s",
+      "sha256": "41df7f5ece142122f60dd7cc90d767a132a30051bdeeba577b66c81bfd890fef",
+      "features": {
+        "s_step": 96,
+        "s_end": 127,
+        "exslide": 49,
+        "slide": 78
+      },
+      "judgements": [
+        723,
+        158,
+        627,
+        280,
+        0
+      ],
+      "total": 1788,
+      "videos": [
+        {
+          "videoId": "RuK_6cyECHw",
+          "watchUrl": "https://www.youtube.com/watch?v=RuK_6cyECHw",
+          "speed": 9.0
+        }
+      ]
+    }
+  ]
+}
