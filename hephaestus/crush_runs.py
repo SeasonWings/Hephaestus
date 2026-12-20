@@ -1,4 +1,4 @@
-"""Fit consecutive AIR-CRUSH actions on a straight height-five trace."""
+"""Fit consecutive AIR-CRUSH actions along a straight trace."""
 
 from dataclasses import dataclass
 
@@ -18,10 +18,13 @@ class Run:
     end_lane: int
     end_width: int
     steps: int  # Number of intervals. The first action is the head.
+    height: int = 80
+    end_height: int = 80
+    timeline: int = 0
 
     def __post_init__(self):
-        Box(self.time, self.lane, self.width, 80)
-        Box(self.end, self.end_lane, self.end_width, 80)
+        Box(self.time, self.lane, self.width, self.height, self.timeline)
+        Box(self.end, self.end_lane, self.end_width, self.end_height, self.timeline)
         if not (self.time < self.end and isinstance(self.steps, int) and 3 <= self.steps <= 170):
             raise ValueError("AIR-CRUSH 连续动作的时长或数量无效。")
 

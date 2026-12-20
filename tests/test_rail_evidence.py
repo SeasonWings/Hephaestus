@@ -224,3 +224,28 @@ def test_accelerated_shared_stack_separates_releases_arrows_and_violet_faces(mon
     assert all(r["timeline"] == 2 for r in records)
     assert body.count(":C") == 12 and body.rsplit("@USETIL", 1)[1].strip() == "0"
     assert body.index("@USETIL\t2") < body.index(":C") < body.rindex("@USETIL\t0")
+
+
+def test_vertical_airslide_tracks_a_hidden_dip_and_rejects_continuing_strokes(monkeypatch):
+    def ray(times, x, keep):
+        z = np.interp(times, [0.4, 0.72, 1.0], [6.0, 7.0, 1.0])
+        lines = np.zeros((len(times), len(airview.LEVELS), len(airview.LANES)), "f")
+        idx = np.rint(4 * (z - 1)).astype(int)
+        rows = np.flatnonzero((times < 1) | keep)
+        lines[rows, idx[rows], np.searchsorted(airview.LANES, x)] = 1
+        return lines
+
+    head = Marker(0.4, 0, 4, "ex", 1, "S", 0.99, air_height=100, stem_confidence=0.98)
+    rail = PathNote(head, "ex", [])
+    key = PathNote(Marker(1, 0, 4, "tap", 1), "tap", [])
+    action = Action(1, 12, 4, False)
+    claimed = PathNote(replace(head, lane=12), "ex", [], air_path=[action])
+    paths = [rail, key, claimed, PathNote(replace(key.head, lane=12), "tap", [])]
+    monkeypatch.setattr(returns, "volume", lambda keep, times: ray(times, 2, keep))
+    returns.vertical_landings(True, paths)
+    assert not rail.air_path
+    returns.vertical_landings(False, paths)
+    assert rail.air_height == 100 and rail.inferred_rail
+    assert all(p.control for p in rail.air_path) and max(p.height for p in rail.air_path) >= 115
+    assert rail.air_path[-1] == Action(1, 0, 4, True, 0)
+    assert claimed.air_path == [action]

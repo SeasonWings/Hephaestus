@@ -207,7 +207,7 @@ def serialize(
     for group, change in enumerate(scrolls, 2):
         lines.append(f"@TIL\t{group}\t0'0\t1")
         last = 0
-        for time, speed in change.knots():
+        for time, speed in change.knots(timing):
             tick = max(last + C2S_UNIT, round(timing.tick(time) / C2S_UNIT) * C2S_UNIT)
             lines.append(f"@TIL\t{group}\t{pos(tick)}\t{speed:.7f}")
             last = tick
@@ -404,10 +404,17 @@ def serialize(
         lines.extend(_crush_rows(boxes, timing))
     select(0)
     for run in runs:
+        select(run.timeline)
         start = max(0, round(timing.tick(run.time) / C2S_UNIT) * C2S_UNIT)
         period = max(1, round((timing.tick(run.end) - start) / run.steps))
         end = DIGITS[run.end_lane + 16] + DIGITS[run.end_width]
-        lines.extend([f"#{pos(start)}:C{xy(run)}280N,{period}", f"#{period * run.steps}>c{end}28"])
+        lines.extend(
+            [
+                f"#{pos(start)}:C{xy(run)}{encode_height(run.height)}0N,{period}",
+                f"#{period * run.steps}>c{end}{encode_height(run.end_height)}",
+            ]
+        )
+    select(0)
     if extended:
         lines[lines.index("@FLAG\tEXFIELD\tFALSE")] = "@FLAG\tEXFIELD\tTRUE"
     return "\n".join(lines) + "\n", records

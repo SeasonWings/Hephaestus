@@ -9,7 +9,7 @@ from scipy.ndimage import median_filter
 from scipy.optimize import least_squares
 from scipy.signal import find_peaks
 
-from . import contours, counter, returns
+from . import contours, counter, folds, returns
 from .edges import Marker
 from .paths import _center
 from .projection import COL, HZ
@@ -116,8 +116,8 @@ def _switchbacks(f, group, n):
     return children
 
 
-def _reject_third_edge(notes, times, count):
-    """A two-by-two matching can leave one spurious third connection."""
+def _resolve_edges(strip, notes, times, count):
+    """Remove redundant connections between coincident rows of caps."""
     groups = defaultdict(list)
     for p in notes:
         if (
@@ -137,6 +137,11 @@ def _reject_third_edge(notes, times, count):
             groups[a.time, b.time].append(p)
     remove = set()
     for (t, u), group in groups.items():
+        if len(group) > 3:
+            corrected = folds.resolve(strip, group, times, count)
+            if corrected:
+                remove.update(map(id, group))
+                notes.extend(corrected)
         if len(group) != 3:
             continue
         heads = Counter((p.head.lane, p.head.width) for p in group)
@@ -300,7 +305,7 @@ def restore(f, ps, views, markers=(), orphan=None, *, high=None, timing=None):
                     ps.extend(additions)
     if high is not None:
         returns.split_landings(views, high, ps, markers, count)
-    _reject_third_edge(ps,times,count)
+    _resolve_edges(f, ps, times, count)
     _rising_stack(ps,views,count,timing)
 
 

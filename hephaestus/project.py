@@ -46,6 +46,7 @@ from . import (
     silhouette,
     speed,
     steady,
+    stops,
     strands,
     sweeps,
     ugc,
@@ -201,6 +202,7 @@ def assemble(
             strands.under_caps(high, views, notes, orphan, actions, seconds / BASE_SECONDS, bpm)
             crossings.recover(strip, high, views, notes, markers, bars, timing, sample)
             returns.edge_landings(views, high, notes, seconds / BASE_SECONDS)
+            returns.vertical_landings(views, notes)
         actions = [q for p in notes for q in p.air_path if not q.control]
 
         def observed(bar):
@@ -287,7 +289,11 @@ class Project:
             issues.append(
                 {
                     "time": change.change,
-                    "reason": f"根据画面位移估计局部滚速为 {change.slow:.3f} 倍，请核对变速区间和轨迹",
+                    "reason": (
+                        "检测到局部停速和倒速，请复核回转时刻、键面和空中轨迹"
+                        if change.travel
+                        else f"根据画面位移估计局部滚速为 {change.slow:.3f} 倍，请核对变速区间和轨迹"
+                    ),
                 }
             )
         if self.metadata.get("realigned_frames"):
@@ -746,6 +752,8 @@ def analyze(path, progress=lambda *_: None, bpm=None, downbeat=None, lag=None):
         result.scrolls, result.crushes = cascades.recover(
             path, views, markers, timing, result.scrolls, result.crushes, camera.crush_faces
         )
+        stops.recover(result, motion)
+        repeats.patterned_crossings(strip, markers, views)
     return result
 
 

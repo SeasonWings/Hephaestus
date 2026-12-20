@@ -27,12 +27,35 @@ class Scroll:
     resume: float
     approach: float
     slow: float
+    # Camera times and remaining ground travel to a common cap. Durations
+    # are in seconds at normal speed, including reversals and still frames.
+    travel: tuple[tuple[float, float], ...] = ()
 
     def __post_init__(self):
+        if self.travel:
+            points = np.asarray(self.travel, dtype=float)
+            if not (
+                points.ndim == 2
+                and points.shape[1] == 2
+                and len(points) >= 3
+                and np.isfinite(points).all()
+                and np.all(np.diff(points[:, 0]) > 0)
+                and 0 <= self.start <= self.change < self.resume
+                and abs(points[0, 0] - self.start) < 1e-6
+                and abs(points[-1, 0] - self.resume) < 1e-6
+                and abs(points[-1, 1]) < 1e-6
+            ):
+                raise ValueError("局部滚速的观测时间或位移无效。")
+            object.__setattr__(self, "travel", tuple((float(t), float(y)) for t, y in points))
+            return
         # A measured speed-up can start abruptly, with no approach.
         # Keep the original field names for existing analysis.json projects.
-        if (0 <= self.start == self.change < self.resume and self.approach == 1
-                and 1 < self.slow and np.isfinite([self.resume, self.slow]).all()):
+        if (
+            0 <= self.start == self.change < self.resume
+            and self.approach == 1
+            and 1 < self.slow
+            and np.isfinite([self.resume, self.slow]).all()
+        ):
             return
         if not (
             0 <= self.start < self.change < self.resume
@@ -41,7 +64,25 @@ class Scroll:
         ):
             raise ValueError("局部变速的区间或倍率无效。")
 
-    def knots(self):
+    def knots(self, timing=None):
+        if self.travel:
+            # Integrate to the measured depth even if a velocity change
+            # falls between two integer ticks of the export grid.
+            timeline = self.travel
+            if timing is not None:
+                rounded = []
+                last = 0
+                for t, y in timeline:
+                    tick = max(last + 5, round(timing.tick(t) / 5) * 5)
+                    rounded.append((tick, y))
+                    last = tick
+                return [
+                    (timing.recording_time(a), (y - z) * timing.bpm * 8 / (b - a))
+                    for (a, y), (b, z) in pairwise(rounded)
+                ] + [(timing.recording_time(last), 1.0)]
+            return [(a, (y - z) / (b - a)) for (a, y), (b, z) in pairwise(timeline)] + [
+                (self.resume, 1.0)
+            ]
         if self.start == self.change:
             return [(self.change, self.slow), (self.resume, 1.0)]
         return [(self.start, self.approach), (self.change, self.slow), (self.resume, 1.0)]

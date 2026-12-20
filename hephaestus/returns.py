@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 from dataclasses import replace
 from itertools import pairwise
 
+import cv2
 import numpy as np
 from scipy.ndimage import gaussian_filter1d, median_filter
 from scipy.signal import find_peaks
@@ -565,3 +566,108 @@ def edge_landings(views, high, paths, scale):
                 p.air_path = fit[1]
                 p.inferred_rail = p.air_path[-1].control
                 break
+
+
+def _vertical_signal(view, t, end, centers):
+    """Measure a common altitude only if every strand stops at the key."""
+    u = np.linspace(0.02, 0.995, 51)
+    times = np.r_[t + (end - t) * u, end + 0.038, end + 0.061, end + 0.086]
+    cols = np.searchsorted(LANES, centers)
+    data = volume(view, times)[:, :, cols]
+    if np.any(data[-3:].max(1).mean(0) > 0.18):
+        return
+    support = data[:-3].max(1)
+    if np.any(support.mean(0) < 0.43) or np.any((support > 0.14).mean(0) < 0.75):
+        return
+    return data[:-3]
+
+
+def _vertical_profile(data, height):
+    u = np.linspace(0.02, 0.995, len(data))
+    # Estimate on the center of the stroke. Its flanks can be projected
+    # from a very different height at a shallower depth.
+    signal = data.mean(2)
+    levels = LEVELS[signal.argmax(1)]
+    start = 1 + height / 20
+    if abs(np.median(levels[:4]) - start) > 0.65:
+        return
+    # A floor cap can occlude the last few frames of a descent.
+    if np.median(levels[-2:]) < 2 and np.median(levels[-13:-8]) > 3:
+        stop = 1.0
+    elif np.ptp(levels[-5:]) < 0.75:
+        stop = round(np.median(levels[-5:]) * 2) / 2
+    else:
+        return
+    if abs(start - stop) < 2:
+        return
+    z = median_filter(levels, 3, mode="nearest")
+    z = gaussian_filter1d(np.r_[start, z, stop], 1.1, mode="nearest")
+    z[0], z[-1] = start, stop
+    if np.max(abs(np.diff(z))) > 1.3 or np.sum(abs(np.diff(z))) > 2.5 * abs(start - stop):
+        return
+    # Check each arm against the common profile, including low-confidence
+    # parents that share the release but have no reliable initial height.
+    idx = np.rint((z[1:-1] - 1) * 4).astype(int)
+    response = data[np.arange(len(idx)), idx]
+    if np.any(response.mean(0) < 0.33):
+        return
+    points = np.column_stack((np.r_[0, u, 1] * 10, z)).astype("f")
+    line = cv2.approxPolyDP(points, 0.15, False).reshape(-1, 2)
+    return [(float(x) / 10, round((h - 1) * 20)) for x, h in line[1:]]
+
+
+def vertical_landings(view, paths):
+    """Follow unjudged climbs and dips over a second key of the same span."""
+    targets = defaultdict(list)
+    for p in paths:
+        if p.kind in ("tap", "ex") and not p.head.timeline and not p.head.exterior:
+            targets[p.head.lane, p.head.width].append(p.head.time)
+    groups = defaultdict(list)
+    for p in paths:
+        m = p.points[-1] if p.points else p.head
+        if m.air != "S" or m.air_curve or m.timeline or m.exterior or m.inferred_duration:
+            continue
+        stop = min((s for s in targets[m.lane, m.width] if 0.20 < s - m.time < 1.60), default=None)
+        if stop is None:
+            continue
+        if p.air_path:
+            q = p.air_path[-1]
+            if (
+                len(p.air_path) != 1
+                or not q.control
+                or abs(q.time - stop) > 0.055
+                or (q.lane, q.width, q.height) != (m.lane, m.width, m.air_height)
+            ):
+                continue
+        groups[m.time, stop].append((p, m))
+    visible = []
+    for (t, stop), group in groups.items():
+        if all(p.air_path for p, _ in group):
+            continue
+        votes = [m.air_height for _, m in group if m.air_height is not None and m.stem_confidence > 0.75]
+        centers = [m.lane + m.width / 2 for _, m in group]
+        if len(set(votes)) != 1 or len(votes) * 2 <= len(group) or len(set(centers)) != len(group):
+            continue
+        data = _vertical_signal(view, t, stop, centers)
+        if data is not None:
+            levels = LEVELS[data.mean(2).argmax(1)]
+            visible.append((t, stop - t, group, votes[0], data, levels))
+    for t, dt, group, height, data, levels in visible:
+        # The same shape may repeat on the opposite side. Require agreement
+        # through the visible first three quarters before pooling a hidden end.
+        visible_end = int(0.75 * len(levels))
+        parts = [
+            other
+            for s, duration, _, h, other, z in visible
+            if h == height
+            and abs(s - t) < 8
+            and abs(duration - dt) < 0.006
+            and np.mean(abs(z[:visible_end] - levels[:visible_end])) < 0.26
+        ]
+        fit = _vertical_profile(np.concatenate(parts, axis=2), height)
+        if not fit:
+            continue
+        for p, m in group:
+            p.air_height = height
+            p.air_path = [Action(t + dt * u, m.lane, m.width, True, h) for u, h in fit]
+            p.inferred_rail = True

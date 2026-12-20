@@ -6,8 +6,10 @@ from itertools import pairwise
 
 import cv2
 import numpy as np
+from scipy.ndimage import gaussian_filter1d
+from scipy.signal import find_peaks
 
-from . import chords, contours
+from . import chords, contours, counter
 from .edges import Marker
 from .paths import _center
 from .projection import COL, HZ
@@ -246,4 +248,218 @@ def recover(strip, high, markers, bars, clock, scale):
             removed.update(map(id, [stem, *arms]))
     if removed:
         markers[:] = [m for m in markers if id(m) not in removed] + new
+        markers.sort(key=lambda m: (m.time, m.lane))
+
+
+def _wide_rows(markers):
+    by_width = defaultdict(list)
+    for m in markers:
+        if (
+            not m.exterior
+            and not m.timeline
+            and not m.air
+            and 6 <= m.width <= 12
+            and m.kind in ("slide", "exslide", "s_end", "s_step")
+        ):
+            by_width[m.width].append(m)
+    for row in by_width.values():
+        current = []
+        for i, (a, b) in enumerate(pairwise(row)):
+            if a.lane != b.lane or not 0.17 < b.time - a.time < 0.91:
+                continue
+            if i and a.time - row[i - 1].time < 0.015:
+                continue
+            if current:
+                p, q = current[-1]
+                if (
+                    a.lane == p.lane
+                    or a.lane + p.lane + a.width != 16
+                    or abs(a.time - 2 * q.time + p.time) > 0.014
+                    or abs(b.time - a.time - q.time + p.time) > 0.01
+                ):
+                    if len(current) >= 3:
+                        yield current
+                    current = []
+            current.append((a, b))
+        if len(current) >= 3:
+            yield current
+
+
+def _shared_pattern(strip, pairs, views):
+    """Fit a single pulse pattern in the frame of alternating left/right blocks."""
+    times = np.array([m.time for pair in pairs for m in pair])
+    ix = np.arange(len(times))
+    step, t = np.polyfit(ix, times, 1)
+    if max(abs(times - (t + step * ix))) > 0.005:
+        return
+    start = float(t - 0.00038)
+    width = pairs[0][0].width
+    samples = []
+    for j, (a, b) in enumerate(pairs):
+        # Normalize each occurrence to half a 384-unit measure. The
+        # median suppresses crossing keys present in just one repetition.
+        y = (start + step * (2 * j + np.arange(192) / 192)) * HZ
+        row = np.floor(y).astype(int)
+        if row[0] < 0 or row[-1] + 1 >= len(strip):
+            return
+        u = (y - row)[:, None, None]
+        image = strip[:, a.lane * COL : (a.lane + width) * COL]
+        samples.append(image[row] * (1 - u) + image[row + 1] * u)
+    median = np.median(samples, axis=0)
+    blue, green, red = np.moveaxis(median, 2, 0)
+    active = gaussian_filter1d((blue > 60).mean(0), 1.8) > 0.57
+    runs = np.flatnonzero(np.diff(np.r_[False, active, False])).reshape(-1, 2)
+    runs = runs[runs[:, 1] - runs[:, 0] >= 7]
+    if len(runs) < 3 or len(runs) % 2 == 0 or np.ptp(runs[:, 1] - runs[:, 0]) > 9:
+        return
+    centers = np.rint(runs.mean(1) * 2 / COL) / 2
+    size = round(float(np.median(runs[:, 1] - runs[:, 0]) / COL))
+    if size < 1 or centers[0] < size / 2 or abs(centers[-1] + centers[0] - width) > 0.1:
+        return
+    if np.any(np.diff(centers) < size) or np.any(centers % 1 != size % 2 / 2):
+        return
+    offsets = (centers - size / 2).astype(int)
+    middle = len(centers) // 2
+    count = counter.sequence(views)
+    if count is None:
+        return
+    ends = times[1::2]
+    pulses = np.interp(ends + 0.06, views.times, count) - np.interp(ends - 0.024, views.times, count)
+    if np.mean(abs(pulses - len(runs)) < 0.3) < 0.6:
+        return
+    # During a jump the gaps between narrow stripes light up as a single
+    # band. A physical step has its own blue lip on the center stripe.
+    gaps = (centers[1:] + centers[:-1]) * COL / 2
+    columns = np.rint(gaps[:, None] + np.arange(-5, 6)).astype(int)
+    value = blue[:, columns].mean((1, 2))
+    spans = np.flatnonzero(np.diff(np.r_[False, value < 125, False])).reshape(-1, 2)
+    col = round(centers[middle] * COL)
+    lip = np.minimum(blue - green, blue - red)[:, col - 6 : col + 6].mean(1)
+    peaks = find_peaks(lip, height=95, distance=14)[0]
+    sides = np.rint(centers[[0, -1]] * COL).astype(int)
+    blocks = []
+    for a, b in spans:
+        if b - a < 5:
+            continue
+        if not a or b == len(value):
+            return
+        split = blue[a + 1 : b - 1, sides].mean() > 117
+        left = round((a - 1) + (125 - value[a - 1]) / (value[a] - value[a - 1])) + 1 if a > 7 else 2
+        right = round((b - 1) + (125 - value[b - 1]) / (value[b] - value[b - 1]))
+        judged = bool(np.any(abs(peaks - right) <= 3))
+        if right <= left or right >= 190 or (blocks and left <= blocks[-1][1] + 4):
+            return
+        blocks.append((left, right, split, judged))
+    if (
+        len(blocks) < 3
+        or blocks[0][0] != 2
+        or not any(z[3] for z in blocks)
+        or not any(z[2] for z in blocks)
+        or not any(not z[2] for z in blocks)
+    ):
+        return
+    # No individual occurrence may be missing the recurrent pattern.
+    if any(np.mean(abs(image[:, :, :2] - median[:, :, :2])) > 38 for image in samples):
+        return
+    return start, float(step), offsets.tolist(), size, blocks
+
+
+def _continuation(strip, left, tail):
+    if tail is None:
+        return []
+    # Recover the short contraction at the start of the outgoing curve.
+    x = round(_center(left) - tail.width / 2)
+    if not 0 <= x <= 16 - tail.width:
+        return
+    p = Marker(left.time + 4 / HZ, x, tail.width, "control", 0)
+    track = contours.measure(strip, p, tail)
+    if track is None or track.strength.mean() < 0.35:
+        return
+    return [p, *contours.fit(p, tail, track.times, track.x, np.full_like(track.x, tail.width))]
+
+
+def patterned_crossings(strip, markers, views):
+    serial = max((m.stream for m in markers), default=0)
+    for pairs in list(_wide_rows(markers)):
+        first, last = pairs[0][0], pairs[-1][1]
+        if not first.kind.endswith("slide") or first.stream or last.kind != "s_end":
+            continue
+        pattern = _shared_pattern(strip, pairs, views)
+        if not pattern:
+            continue
+        t, step, offsets, width, blocks = pattern
+        n = len(offsets)
+        # Remove only conflicting fragments inside the measured pulses.
+        # Other simultaneous keys and unrelated long notes keep their IDs.
+        conflict = []
+        for j, (a, b) in enumerate(pairs):
+            conflict.extend(
+                q
+                for q in markers
+                if not q.exterior
+                and not q.timeline
+                and a.time - 0.009 <= q.time <= b.time + 0.009
+                and q.kind in ("slide", "exslide", "s_step", "s_end")
+                and a.lane <= q.lane
+                and q.lane + q.width <= a.lane + a.width
+            )
+        if any(q.air or q.inferred_duration or q.height_edits for q in conflict):
+            continue
+        streams = {q.stream for q in conflict if q.stream}
+        if any(q.stream and q.kind.endswith("slide") and q.recovered_controls is None for q in conflict):
+            continue
+        extra = [q for q in markers if q.stream in streams and q not in conflict]
+        if any(q.kind != "s_end" or abs(q.time - last.time - step) > 0.019 for q in extra):
+            continue
+        targets = [
+            q
+            for q in markers
+            if q.kind == "s_end"
+            and abs(q.time - last.time - step) < 0.016
+            and q.confidence > 0.77
+            and (not q.stream or q.stream in streams)
+            and not q.exterior
+            and not q.timeline
+        ]
+        if len(targets) > 1 or any(q.confidence > 0.77 and q not in targets for q in extra):
+            continue
+        tail = targets[0] if targets else None
+        outgoing = _continuation(strip, last, tail)
+        if outgoing is None:
+            continue
+        branch = None
+        if tail is not None:
+            # At a merge continue the strand already moving toward the exit.
+            branch = 0 if _center(tail) > _center(last) else n - 1
+        drop = set(map(id, conflict + extra + targets))
+        markers[:] = [m for m in markers if id(m) not in drop]
+        for arm in range(n):
+            serial += 1
+            controls = []
+            head = replace(first, time=t, stream=serial, confidence=0.65)
+            markers.append(head)
+            for j, (a, b) in enumerate(pairs):
+                start = t + 2 * j * step
+                if j:
+                    markers.append(replace(a, time=start, kind="s_step", stream=serial))
+                for left, right, split, judged in blocks:
+                    x = a.lane + offsets[arm if split else n // 2]
+                    if left > 2:
+                        controls.append((start - t + (left - 2) * step / 192, a.lane, a.width))
+                    controls.append((start - t + left * step / 192, x, width))
+                    if judged:
+                        markers.append(
+                            Marker(start + right * step / 192, x, width, "s_step", 0.69, stream=serial)
+                        )
+                    else:
+                        controls.append((start - t + right * step / 192, x, width))
+                    controls.append((start - t + (right + 2) * step / 192, a.lane, a.width))
+                release = j == len(pairs) - 1 and arm != branch
+                markers.append(
+                    replace(b, time=start + step, kind="s_end" if release else "s_step", stream=serial)
+                )
+            if arm == branch:
+                controls.extend((m.time - t, m.lane, m.width) for m in outgoing)
+                markers.append(replace(tail, stream=serial))
+            head.recovered_controls = tuple(controls)
         markers.sort(key=lambda m: (m.time, m.lane))
