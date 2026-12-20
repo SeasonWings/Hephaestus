@@ -25,7 +25,7 @@ class Run:
     def __post_init__(self):
         Box(self.time, self.lane, self.width, self.height, self.timeline)
         Box(self.end, self.end_lane, self.end_width, self.end_height, self.timeline)
-        if not (self.time < self.end and isinstance(self.steps, int) and 3 <= self.steps <= 170):
+        if not (self.time < self.end and isinstance(self.steps, int) and 2 <= self.steps <= 170):
             raise ValueError("AIR-CRUSH 连续动作的时长或数量无效。")
 
     def contains(self, box):

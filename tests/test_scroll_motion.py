@@ -340,3 +340,51 @@ def test_rapid_wall_ignores_a_later_row_of_separate_ascending_keys():
     boxes = [Box(1, x, 4, 80) for x in (0, 12)]
     assert len(list(crush_depth._walls(boxes, [], clock, times, rises))) == 2
     assert not list(crush_depth._walls(boxes + [Box(1.04, 0, 4, 100)], [], clock, times, rises))
+
+
+def test_crush_triplets_require_a_measured_midpoint_and_preserve_the_air_anchor():
+    from types import SimpleNamespace
+
+    from hephaestus import crush_depth
+    from hephaestus.crush import Box
+
+    tm = Timing(150, 0, 0, 20, 1, 0)
+    period = 5 / (8 * tm.bpm)
+    boxes = tuple(Box(1 + i * period, 2, 4, z) for i, z in enumerate((0, 40, 80)))
+    result = SimpleNamespace(
+        timing=tm, crushes=(boxes[0], boxes[-1]), runs=(), scrolls=(), views=None
+    )
+    crush_depth.connect_triplets(result)
+    assert not result.runs
+    other = Box(1 + period, 10, 2, 40)
+    result.crushes = (*boxes, other)
+    crush_depth.connect_triplets(result)
+    assert result.crushes == (other,)
+    (run,) = result.runs
+    assert run.steps == 2 and run.height == 0 and run.end_height == 80
+    assert list(run.positions())[-1] == pytest.approx((1 + 2 * period, 2, 4))
+    faces = crush_depth.action_faces(result.crushes, result.runs)
+    assert len(faces) == 2 and faces[1].height == 80 and faces[1].lane == 2
+
+
+def test_merged_crush_fan_needs_independent_counter_support(monkeypatch):
+    from types import SimpleNamespace
+
+    from hephaestus import crush_depth
+    from hephaestus.crush import Box
+
+    tm = Timing(150, 0, 0, 20, 1, 0)
+    v = SimpleNamespace(times=np.arange(60) / 30)
+    boxes = tuple(
+        Box(1 + i * 5 / (8 * tm.bpm), 6 - 2 * i, 4 + 4 * i, 80 - 40 * i) for i in range(3)
+    )
+    result = SimpleNamespace(timing=tm, crushes=boxes, runs=(), scrolls=(), views=v)
+    monkeypatch.setattr(crush_depth.counter, "sequence", lambda v: 3 * (v.times > 1.3))
+    crush_depth.connect_triplets(result)
+    assert not result.runs and result.crushes == boxes
+    monkeypatch.setattr(crush_depth.counter, "sequence", lambda v: 9 * (v.times > 1.3))
+    crush_depth.connect_triplets(result)
+    assert not result.crushes
+    assert [r.end_lane for r in result.runs] == [2, 6, 10]
+    assert all(r.steps == 2 and r.width == r.end_width == 4 for r in result.runs)
+    assert crush_depth.action_faces(result.crushes, result.runs) == (boxes[0],)

@@ -371,7 +371,7 @@ class Project:
             air_map=self.air_map,
             sample=self._sample_rail,
             timing=self.timing,
-            boxes=self.crushes,
+            boxes=crush_depth.action_faces(self.crushes, self.runs),
         )
         for bar in unlinked:
             hint = (
@@ -821,6 +821,7 @@ def analyze(path, progress=lambda *_: None, bpm=None, downbeat=None, lag=None):
         edge_sustains.recover(views, strip, markers, timing)
         pulses.recover(views, strip, markers, bars, timing)
         crush_depth.recover(result, camera)
+        crush_depth.connect_triplets(result)
     return result
 
 

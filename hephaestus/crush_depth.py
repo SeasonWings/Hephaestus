@@ -473,6 +473,96 @@ def detect(raw, markers, boxes, field, clock, view):
     return fixed + out
 
 
+def _triplets(boxes, clock):
+    """Find three distinct faces separated by one C2S tick each."""
+    by_axis = defaultdict(list)
+    for box in boxes:
+        if not box.timeline and box.height in (0, 40, 80):
+            by_axis[2 * box.lane + box.width].append((float(clock.tick(box.time)), box))
+    for row in by_axis.values():
+        row.sort(key=lambda item: item[0])
+        for first, middle, last in zip(row, row[1:], row[2:]):
+            t, a = first
+            u, b = middle
+            v, c = last
+            if not (a.height in (0, 80) and b.height == 40 and c.height == 80 - a.height):
+                continue
+            if not (
+                0.5 < u - t < 9.5
+                and 0.5 < v - u < 9.5
+                and abs(v - t - 10) < 4.5
+                and abs(v - 2 * u + t) < 6.3
+            ):
+                continue
+            # Projected adjacent faces can fuse into one wide strip.
+            # Require the full envelope at both lower levels.
+            if b.width == c.width == a.width:
+                lanes = [c.lane]
+            elif a.height == 80 and b.width == 2 * a.width and c.width == 3 * a.width:
+                lanes = [c.lane, c.lane + a.width, c.lane + 2 * a.width]
+            else:
+                continue
+            origin = float(np.median((t, u - 5, v - 10)))
+            coarse = round(origin / 30) * 30
+            start = coarse if abs(origin - coarse) <= 3 else round(origin / 5) * 5
+            begin = float(clock.recording_time(start))
+            end = float(clock.recording_time(start + 10))
+            if begin < 0:
+                continue
+            yield (
+                (a, b, c),
+                [
+                    Run(begin, a.lane, a.width, end, x, a.width, 2, a.height, c.height)
+                    for x in lanes
+                ],
+            )
+
+
+def connect_triplets(result):
+    """Keep independent short notes unless the measured layers agree."""
+    removed = set()
+    added = []
+    hits = None
+    for faces, runs in _triplets(result.crushes, result.timing):
+        if any(face in removed for face in faces):
+            continue
+        a = runs[0]
+        if any(s.start < a.end and a.time < s.resume for s in result.scrolls):
+            continue
+        if any(r.contains(b) for r in result.runs for b in faces):
+            continue
+        if len(runs) > 1:
+            # A fan introduces additional judgments. Confirm the burst
+            # on the counter before inferring any hidden seams.
+            if hits is None:
+                hits = counter.sequence(result.views)
+            if hits is None:
+                continue
+            before, after = np.interp([a.time + 0.22, a.end + 0.38], result.views.times, hits)
+            if after - before < 8.5:
+                continue
+        removed.update(faces)
+        added.extend(runs)
+    if added:
+        result.crushes = tuple(b for b in result.crushes if b not in removed)
+        result.runs = tuple(
+            sorted((*result.runs, *added), key=lambda r: (r.time, r.lane, r.end_lane))
+        )
+
+
+def action_faces(boxes, runs):
+    """Keep the shared level-five face available for the incoming AIRs."""
+    upper = set()
+    for r in runs:
+        if r.steps != 2:
+            continue
+        if r.height == 80:
+            upper.add(Box(r.time, r.lane, r.width, r.height, r.timeline))
+        if r.end_height == 80:
+            upper.add(Box(r.end, r.end_lane, r.end_width, r.end_height, r.timeline))
+    return tuple(sorted([*boxes, *upper], key=lambda b: (b.time, b.lane))) if upper else boxes
+
+
 def recover(result, camera):
     if not camera.stack_faces and not camera.translucent_faces:
         return
