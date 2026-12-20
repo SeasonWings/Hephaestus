@@ -26,6 +26,7 @@ from . import (
     crush,
     crush_runs,
     decoration,
+    drift,
     elevation,
     hud,
     lettering,
@@ -44,6 +45,7 @@ from . import (
     ribbon,
     risers,
     silhouette,
+    slow_sections,
     speed,
     steady,
     stops,
@@ -291,10 +293,16 @@ class Project:
                     "time": change.change,
                     "reason": (
                         "检测到局部停速和倒速，请复核回转时刻、键面和空中轨迹"
+                        if change.travel and change.slow == 0
+                        else "已按逐帧位移校正连续变速区间，请复核重叠条数和升空高度"
                         if change.travel
                         else f"根据画面位移估计局部滚速为 {change.slow:.3f} 倍，请核对变速区间和轨迹"
                     ),
                 }
+            )
+        for tick, _, bpm in self.timing.changes():
+            issues.append(
+                {"time": self.timing.recording_time(tick), "reason": f"估计局部拍速切换到 {bpm:g} BPM，请复核"}
             )
         if self.metadata.get("realigned_frames"):
             issues.append(
@@ -494,7 +502,11 @@ class Project:
             narrow_rails=self.narrow_rails,
             scrolls=self.scrolls,
         )
-        warnings = ["草稿使用固定 BPM 和 4/4 拍。特殊变速和装饰线需复核。"]
+        warnings = [
+            "草稿已按持续判定和键面时距估计局部 BPM，请复核变拍位置、滚速和装饰线。"
+            if self.timing.tempo and self.timing.use_tempo
+            else "草稿使用固定 BPM 和 4/4 拍。特殊变速和装饰线需复核。"
+        ]
         if "@FLAG\tEXFIELD\tTRUE" in raw:
             warnings.append("已启用 EXFIELD 扩展列。请在越界视图核对轨道两侧的判定键和 AIR 轨迹。")
         elif any(m.exterior for m in self.markers):
@@ -753,7 +765,10 @@ def analyze(path, progress=lambda *_: None, bpm=None, downbeat=None, lag=None):
             path, views, markers, timing, result.scrolls, result.crushes, camera.crush_faces
         )
         stops.recover(result, motion)
+        drift.recover(result)
+        slow_sections.recover(result, auto=bpm is None and downbeat is None and lag is None)
         repeats.patterned_crossings(strip, markers, views)
+        multiplicity.edge_fans(strip, markers, views, bars)
     return result
 
 

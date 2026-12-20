@@ -27,14 +27,15 @@ def preview_audio(project, start, mode):
     if mode == 0:
         return pcm
     if mode == 1:
-        points = np.arange(timing.origin, project.source.duration, 60 / timing.bpm)
+        last = round(timing.tick(project.source.duration)) + 480
+        points = [timing.time(tick) - timing.lag for tick in range(0, last, 480)]
     else:
         ticks = {
             timing.stamp(m)
             for m in project.markers
             if m.kind not in ("damage", "s_step", "s_end", "h_end")
         }
-        points = [timing.origin + t / (8 * timing.bpm) for t in ticks]
+        points = [timing.time(t) - timing.lag for t in ticks]
     dst = pcm * 0.72
     times = np.arange(round(RATE * 0.025)) / RATE
     click = np.sin(2 * np.pi * 1450 * times) * np.exp(-170 * times) * 0.34

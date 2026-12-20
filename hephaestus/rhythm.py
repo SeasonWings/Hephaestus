@@ -1,4 +1,4 @@
-"""Constant-tempo inference for the baseline capture profile."""
+"""Estimate the main beat grid and map verified local tempo changes."""
 
 from dataclasses import dataclass
 
@@ -20,6 +20,8 @@ class Timing:
     snap_window: float = 0.0045  # legacy projects used the same grid everywhere
 
     frame_shift: tuple[tuple[float, float, float, float], ...] = ()
+    tempo: tuple[tuple[int, float], ...] = ()  # additional (tick, BPM) pairs
+    use_tempo: bool = True
 
     def __post_init__(self):
         windows = self.frame_shift or ()
@@ -37,6 +39,29 @@ class Timing:
                 raise ValueError("相邻录屏时间修正不连续。")
             previous = t + span, after
         self.frame_shift = tuple(map(tuple, windows))
+        previous = 0
+        if not isinstance(self.tempo, (tuple, list)) or type(self.use_tempo) is not bool:
+            raise ValueError("局部 BPM 设置无效。")
+        for tick, bpm in self.tempo:
+            if not (
+                type(tick) is int
+                and tick > previous
+                and isinstance(bpm, (int, float))
+                and 10 <= bpm <= 1000
+            ):
+                raise ValueError("局部 BPM 的位置或拍速无效。")
+            previous = tick
+        self.tempo = tuple(map(tuple, self.tempo))
+
+    def changes(self):
+        """Yield UGC ticks, playback times and the tempo starting at each change."""
+        if not self.use_tempo:
+            return
+        last, rate, seconds = 0, self.bpm, self.origin + self.lag
+        for tick, bpm in self.tempo:
+            seconds += (tick - last) / (8 * rate)
+            yield tick, seconds, bpm
+            last, rate = tick, bpm
 
     def _offset(self, value, inverse):
         for t, span, before, after in self.frame_shift:
@@ -56,7 +81,14 @@ class Timing:
     def tick(self, visual_time):
         """Map the observation in the source recording to a chart tick."""
         visual_time += self._offset(visual_time, False)
-        return (visual_time - self.lag - self.origin) * self.bpm * 8
+        if not self.tempo or not self.use_tempo:
+            return (visual_time - self.lag - self.origin) * self.bpm * 8
+        base, at, rate = 0, self.origin + self.lag, self.bpm
+        for tick, seconds, bpm in self.changes():
+            if visual_time < seconds:
+                break
+            base, at, rate = tick, seconds, bpm
+        return base + (visual_time - at) * rate * 8
 
     def recording_time(self, tick):
         """Invert the capture correction for the video and strip overlays."""
@@ -68,11 +100,21 @@ class Timing:
         # A rapid off-field fan can move many columns within a few ms.
         if not self.snap_window or measured or getattr(marker, "exterior", False):
             return round(raw)
-        return quantize(raw, self.bpm, self.snap_window)
+        rate = self.bpm
+        if self.tempo and self.use_tempo:
+            rate = next((bpm for tick, bpm in reversed(self.tempo) if raw >= tick), rate)
+        return quantize(raw, rate, self.snap_window)
 
     def time(self, tick):
         """Absolute playback time of an exported UGC tick."""
-        return self.origin + tick / (self.bpm * 8) + self.lag
+        if not self.tempo or not self.use_tempo:
+            return self.origin + tick / (self.bpm * 8) + self.lag
+        base, at, rate = 0, self.origin + self.lag, self.bpm
+        for change, seconds, bpm in self.changes():
+            if tick < change:
+                break
+            base, at, rate = change, seconds, bpm
+        return at + (tick - base) / (rate * 8)
 
 
 def bar_candidates(strip):

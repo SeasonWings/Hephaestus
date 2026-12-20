@@ -184,6 +184,7 @@ def serialize(
             "@MAINTIL\t0",
             "@BEAT\t0\t4\t4",
             f"@BPM\t0'0\t{bpm:g}",
+            *(f"@BPM\t{pos(tick)}\t{tempo:g}" for tick, _, tempo in timing.changes()),
         ]
     )
     if arrow_clock is None:

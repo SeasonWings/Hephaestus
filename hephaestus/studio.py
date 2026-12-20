@@ -421,6 +421,10 @@ class Studio(QMainWindow):
         self.lag = numeric(-2000, 2000, 2, 1)
         self.lag.setToolTip("视觉过线时刻减去对应音频拍点的时间差。正值表示画面更晚。")
         form.addRow("BPM", self.bpm)
+        self.local_tempo = QCheckBox("采用检测到的局部 BPM")
+        self.local_tempo.hide()
+        self.local_tempo.toggled.connect(self.tempo_change)
+        form.addRow(self.local_tempo)
         form.addRow("首拍 / 秒", self.beat)
         form.addRow("偏移 / ms", self.lag)
         self.align_info = label("")
@@ -503,9 +507,17 @@ class Studio(QMainWindow):
             self.dirty = True
             self.state.setText("未导出修改")
 
+    def tempo_change(self, enabled):
+        if self.project:
+            self.project.timing.use_tempo = enabled
+            self.track.update()
+            self.mark_dirty()
+
     def timing_change(self, *_):
         if self.project:
             timing = self.project.timing
+            if timing.tempo and self.bpm.value() != timing.bpm:
+                self.local_tempo.setChecked(False)
             timing.bpm = self.bpm.value()
             timing.lag = self.lag.value() / 1000
             timing.downbeat = self.beat.value()
@@ -644,6 +656,11 @@ class Studio(QMainWindow):
         self.constant.setText(str(md.get("chart_constant") or ""))
         self.attribute.setText(md.get("we_attribute", ""))
         self.bpm.setValue(project.timing.bpm)
+        self.local_tempo.setVisible(bool(project.timing.tempo))
+        self.local_tempo.setChecked(project.timing.use_tempo)
+        self.local_tempo.setToolTip(
+            "，".join(f"第 {tick} tick 起 {bpm:g} BPM" for tick, bpm in project.timing.tempo)
+        )
         self.beat.setValue(project.timing.downbeat)
         self.lag.setValue(project.timing.lag * 1000)
         self.at.setMaximum(project.source.duration)

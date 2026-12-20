@@ -144,3 +144,119 @@ def test_radial_beams_keep_their_own_air_tails_after_converging(monkeypatch):
     for p in paths:
         assert all(q.lane == 7 and q.kind == "control" for q in p.points[:-1])
         assert p.air_path[-1].lane == 14 - p.points[-1].lane
+
+
+def test_piecewise_beat_clock_is_invertible_and_can_be_disabled():
+    clock = Timing(
+        120, 0, 0, 10, 0.8, 0, frame_shift=((3.0, 0.3, 0.0, 0.01),), tempo=[[1920, 150], [3840, 120]]
+    )
+    assert clock.time(1920) == pytest.approx(2)
+    assert clock.time(3840) == pytest.approx(3.6)
+    for t in [0.15, 1.9, 2.1, 3.05, 3.25, 3.9, 7.3]:
+        assert clock.recording_time(clock.tick(t)) == pytest.approx(t)
+    scroll = Scroll(1.8, 2, 4.1, 1, 0.75, ((1.8, 1.3), (2.21, 0.9), (3.22, 0.54), (4.1, 0)))
+    knots = scroll.knots(clock)
+    integral = sum(
+        (clock.time(clock.tick(b)) - clock.time(clock.tick(a))) * rate
+        for (a, rate), (b, _) in pairwise(knots)
+    )
+    assert integral == pytest.approx(1.3)
+    data = {"title": "Clock", "difficulty": "MASTER"}
+    body, _ = ugc.serialize(data, clock, [], False, [])
+    assert "@BPM\t1'0\t150" in body and "@BPM\t2'0\t120" in body
+    clock.use_tempo = False
+    assert clock.time(3840) == pytest.approx(4)
+    assert ugc.serialize(data, clock, [], False, [])[0].count("@BPM\t") == 1
+    with pytest.raises(ValueError):
+        replace(clock, tempo=((1920, 140), (1920, 130)))
+
+
+def test_local_tempo_needs_an_independent_grid_between_two_sequences():
+    from hephaestus import slow_sections
+
+    clock = Timing(120, 0, 0, 30, 0.6, 1)
+    step = 60 / 125
+    rows = [2 + step * np.arange(0, 5), 2 + step * np.arange(16, 21)]
+    notes = [Marker(2 + j * step / 4, 2, 3, "tap", 1) for j in range(20, 55)]
+    slow_sections._tempo(clock, rows, [replace(m, time=m.time + 0.013) for m in notes])
+    assert not clock.tempo
+    slow_sections._tempo(clock, rows, notes)
+    assert clock.tempo == ((1920, 125), (11520, 120))
+    early = Marker(2.241, 1, 3, "hold", 1)
+    offset = Marker(2.488, 1, 3, "h_end", 1)
+    flick = Marker(2.243, 4, 3, "flick", 1)
+    slow_sections._snap(clock, [early, offset, flick])
+    assert early.time == pytest.approx(2.24) and offset.time == 2.488 and flick.time == 2.243
+
+
+def test_flicks_on_adjacent_lanes_do_not_suppress_each_other():
+    from hephaestus import edges
+
+    strip = np.zeros((520, 16 * COL, 3), "u1")
+    markers = [Marker(0.4, 0, 4, "flick", 1), Marker(0.42, 9, 4, "flick", 1)]
+    strip[242:250, 4 * COL + 1 : 9 * COL - 1] = (138, 138, 138)
+    strip[242:250, 5 * COL : 8 * COL] = (205, 209, 79)
+    strip[238:246, 13 * COL : 16 * COL] = (223, 202, 50)
+    for _ in range(2):
+        edges._flick_faces(strip, markers)
+    assert len(markers) == 3
+    assert (markers[1].time, markers[1].lane, markers[1].width) == (246 / HZ, 4, 5)
+
+
+def test_optical_travel_distinguishes_slow_frames_from_nominal_scroll():
+    from hephaestus import drift
+
+    rng = np.random.default_rng(42)
+    scene = rng.integers(0, 255, (970, 128, 3), dtype=np.uint8)
+    times = np.arange(26) / 30
+
+    def measure(hop):
+        frames = np.stack([scene[i : i + 320] for i in range(0, len(times) * hop, hop)])
+        return drift._travel(times, frames)
+
+    assert measure(20) is None
+    observed = measure(12)
+    assert np.max(abs(observed - times * 0.6)) < 0.001
+
+
+def test_measured_mirrored_staircase_needs_two_moving_edges():
+    from hephaestus import drift
+
+    image = np.zeros((180, 16 * COL, 3), "u1")
+    for i in range(6):
+        lane = 12 - 2 * i
+        image[30 * i : 30 * i + 15, lane * COL : (lane + 4) * COL] = (211, 184, 30)
+        image[30 * i + 15 : 30 * i + 30, (lane - 2) * COL : (lane + 4) * COL] = (211, 184, 30)
+    a, b = (1, 12, 4), (1.3, 0, 4)
+    assert drift._steps(np.zeros_like(image), a, b, 4) is None
+    left, right = drift._steps(image, a, b, 4)
+    assert left[1][1:] == (10, 2) and right[0][1:] == (14, 2)
+    assert all(a[0] < x[0] < b[0] for x in left + right)
+
+
+def test_edge_rays_converge_before_one_shared_air_action(monkeypatch):
+    from hephaestus import multiplicity
+    from hephaestus.elevation import ElevatedBar
+
+    head = Marker(0.1, 8, 8, "exslide", 1, branch_confidence=1)
+    tips = [Marker(1.1, x, 1, "s_end", 1) for x in range(12, 16)]
+    shared = Marker(1.1, 12, 4, "s_end", 1, "S", 1, air_height=80)
+    image = np.zeros((1200, 256, 3), "u1")
+    rows = np.arange(60, 660)
+    for m in tips:
+        x = (12 + (m.lane + 0.5 - 12) * (rows - 60) / HZ) * COL
+        mask = abs(np.arange(256) + 0.5 - x[:, None]) < 1.4
+        image[60:660][mask] = (225, 220, 36)
+    markers = [head, *tips, shared]
+    bar = ElevatedBar(1.6, 12, 4, 5, 0.99)
+    monkeypatch.setattr(multiplicity.volume, "line_score", lambda *args: [[0.95, 0.99]])
+    multiplicity.edge_fans(image, markers, None, [])
+    assert markers == [head, *tips, shared]
+    multiplicity.edge_fans(image, markers, None, [bar])
+    paths, lost = reconstruct(image, markers)
+    assert not lost and len(paths) == 4
+    assert {p.points[0].lane for p in paths} == {12, 13, 14, 15}
+    ends = [p.points[-1] for p in paths]
+    assert all((m.lane, m.width) == (12, 4) for m in ends)
+    assert sorted(m.air for m in ends) == ["S", "UC", "UC", "UC"]
+    assert [m.air_curve for m in ends if m.air_curve] == [((0.5, 12, 4, 80, False),)]

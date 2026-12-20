@@ -359,10 +359,10 @@ class Track(QWidget):
             p.drawLine(QPointF(x0 + i * pitch, 0), QPointF(x0 + i * pitch, self.height()))
         timing = proj.timing
         step = 60 / timing.bpm
-        first = int(np.floor((top - timing.downbeat) / step))
-        beat = round((timing.downbeat - timing.origin - timing.lag) * timing.bpm * 8)
-        for i in range(first, first + int((bottom - top) / step) + 2):
-            t = timing.recording_time(beat + i * 480)
+        first = int(np.floor(timing.tick(top) / 480))
+        last = int(np.ceil(timing.tick(bottom) / 480))
+        for i in range(first, last + 1):
+            t = timing.recording_time(i * 480)
             y = (t - top) * self.pps
             p.setPen(QColor("#596a80" if i % 4 == 0 else "#253344"))
             p.drawLine(QPointF(x0, y), QPointF(x0 + w, y))

@@ -731,6 +731,49 @@ def _covered_arrows(strip, high, found, rows, scale):
         found.append(m)
 
 
+def _flick_faces(strip, markers):
+    # The row detector can suppress a neighbour when several short
+    # flicks arrive a few pixels apart, but their grey faces stay separate.
+    known = [m for m in markers if m.kind == "flick" and not m.exterior and not m.timeline]
+    if len(known) < 2:
+        return
+    ys = np.unique([round(m.time * HZ) for m in known])
+    groups = np.split(ys, np.flatnonzero(np.diff(ys) > HZ * 0.21) + 1)
+    for group in groups:
+        if len(group) < 2:
+            continue
+        lo = max(0, group[0] - 57)
+        hi = min(len(strip), group[-1] + 58)
+        b, g, r = cv2.split(strip[lo:hi])
+        mask = ((np.minimum(g, b) > 100) & (r > 45) & (r < 200)).astype("u1")
+        boxes = cv2.connectedComponentsWithStats(mask)[2][1:]
+        for x, y, width, h, n in boxes.tolist():
+            if not (24 <= width <= 256 and 5 <= h <= 12 and n >= 0.60 * width * h):
+                continue
+            lane = round(x / COL)
+            w = round(width / COL)
+            time = (lo + y + h * 0.5) / HZ
+            if w < 2 or abs(x - lane * COL) > 3 or abs(x + width - (lane + w) * COL) > 3 or lane + w > 16:
+                continue
+            if np.min(abs(group - (lo + y + h * 0.5))) > 46:
+                continue
+            if any(
+                abs(m.time - time) < 0.023 and m.lane < lane + w and lane < m.lane + m.width
+                for m in markers
+            ):
+                continue
+            # A cyan center with neutral rims, distinct from a SLIDE lip.
+            rgb = strip[lo + y + 1 : lo + y + h - 1, x : x + width].astype("f").mean(0)
+            center = rgb[width // 3 : 2 * width // 3]
+            side = rgb[[2, 3, -4, -3]]
+            if np.mean(np.minimum(center[:, 0], center[:, 1]) - center[:, 2]) < 62:
+                continue
+            if np.mean(np.ptp(side, axis=1)) > 33 or np.mean(abs(center[:, 0] - center[:, 1])) > 27:
+                continue
+            markers.append(Marker(float(time), lane, w, "flick", 0.72))
+    markers.sort(key=lambda m: (m.time, m.lane))
+
+
 def detect(strip, seconds, air_strip=None):
     scale = seconds / BASE_SECONDS
     score = _edges(strip, scale)
@@ -744,6 +787,7 @@ def detect(strip, seconds, air_strip=None):
     _under_short(strip, found)
     rows = cap_rows(score, scale)
     _alternating_chords(strip, found, rows)
+    _flick_faces(strip, found)
     attach_air(strip, air_strip, found, scale)
     if air_strip is not None:
         _under_rails(strip, air_strip, found, scale, score)

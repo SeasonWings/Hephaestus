@@ -12,7 +12,7 @@ from scipy.optimize import least_squares
 from scipy.signal import find_peaks
 from scipy.special import expit
 
-from . import counter, vision
+from . import counter, vision, volume
 from .edges import Marker
 from .projection import COL, HZ
 
@@ -523,7 +523,7 @@ def bridge_ripples(strip, markers, views, clock, count):
         markers.sort(key=lambda m: (m.time, m.lane))
 
 
-def _fan_centers(strip, start, end):
+def _fan_centers(strip, start, end, origin=8):
     """Read the narrow end of a fan where the individual crests separate."""
     detections = defaultdict(list)
     for u in np.arange(0.86, 0.981, 0.014):
@@ -534,7 +534,7 @@ def _fan_centers(strip, start, end):
         light = green - 0.33 * red
         peaks = find_peaks(light, prominence=18, height=158, distance=6)[0]
         if 2 <= len(peaks) <= 16 and np.median(light[peaks]) >= 175:
-            detections[len(peaks)].append(8 + ((peaks + 0.5) / COL - 8) / u)
+            detections[len(peaks)].append(origin + ((peaks + 0.5) / COL - origin) / u)
     samples = max(detections.values(), key=len, default=[])
     if len(samples) < 5:
         return
@@ -543,15 +543,16 @@ def _fan_centers(strip, start, end):
     if (
         error.mean() > 0.145
         or error.max() > 0.215
-        or np.any(centers + centers[::-1] != 16)
+        or (origin == 8 and np.any(centers + centers[::-1] != 16))
         or np.diff(centers).min() < 1
         or centers[0] < 0.5
+        or centers[-1] > 15.5
     ):
         return
     # Verify the straight approaches all the way through the merged body.
     u = np.linspace(0.11, 0.87, 88)
     rows = np.rint(HZ * (start + u * (end - start))).astype(int)
-    x = np.rint((8 + (centers - 8) * u[:, None]) * COL - 0.5).astype(int)
+    x = np.rint((origin + (centers - origin) * u[:, None]) * COL - 0.5).astype(int)
     pixels = strip[rows[:, None], x]
     if ((pixels[:, :, :2].min(2) > 148).mean(0) < 0.87).any():
         return
@@ -868,4 +869,121 @@ def shared_bands(strip, markers, views, clock):
             break
     if extra:
         markers.extend(extra)
+        markers.sort(key=lambda m: (m.time, m.lane))
+
+
+def edge_fans(strip, markers, views, bars):
+    """Separate a wide edge head into rays with individually visible tips."""
+    rows = defaultdict(list)
+    heads = []
+    for m in markers:
+        if m.exterior or m.timeline or m.stream or m.inferred_duration or m.air_curve or m.height_edits:
+            continue
+        if m.kind == "s_end":
+            rows[m.time].append(m)
+        elif (
+            m.kind.endswith("slide")
+            and m.branch_confidence > 0.90
+            and m.confidence > 0.9
+            and m.width >= 3
+            and m.lane in (0, 16 - m.width)
+            and m.recovered_controls is None
+        ):
+            heads.append(m)
+    serial = max((m.stream for m in markers), default=0)
+    for end, row in rows.items():
+        tips = sorted([m for m in row if m.width == 1], key=lambda m: m.lane)
+        n = len(tips)
+        if (
+            n < 3
+            or tips[0].lane not in (0, 16 - n)
+            or any(b.lane != a.lane + 1 for a, b in pairwise(tips))
+        ):
+            continue
+        side = tips[0].lane
+        candidates = [
+            m
+            for m in heads
+            if 0.23 < end - m.time < 3.25 and (m.lane == 0) == (side == 0) and m.width >= n
+        ]
+        if not candidates:
+            continue
+        a = max(candidates, key=lambda m: m.time)
+        origin = a.lane + a.width / 2
+        if origin == 8:
+            continue
+        centers = _fan_centers(strip, a.time, end, origin)
+        if centers is None or not np.array_equal(centers, np.arange(side, side + n) + 0.5):
+            continue
+        # Only accept a single common cap when its entire width supports
+        # the same AIR action, with a coherent green rail between the two.
+        shared = [m for m in row if (m.lane, m.width, m.air) == (side, n, "S") and m.air_height == 80]
+        if len(row) != n + len(shared) or len(shared) > 1:
+            continue
+        tail = None
+        if shared:
+            bar = next(
+                (
+                    q
+                    for q in sorted(bars, key=lambda q: q.time)
+                    if 0.16 < q.time - end < 2.5
+                    and (q.lane, q.width) == (side, n)
+                    and abs(q.level - 5) < 0.16
+                    and q.confidence > 0.8
+                ),
+                None,
+            )
+            if bar is None:
+                continue
+            mid = side + n / 2
+            strength = volume.line_score(views, end, mid, 5.0, np.array([[bar.time, mid, 5.0]]))[0]
+            if strength[0] < 0.68 or strength[1] < 0.80:
+                continue
+            tail = bar.time
+        elif any(m.air for m in tips):
+            continue
+        # Reject an extra EXSLIDE hypothesis only when a complete, high
+        # confidence EX parent at that exact position already owns its AIR.
+        drop = set(map(id, [a, *row]))
+        if shared:
+            for p in markers:
+                if (
+                    p.kind != "exslide"
+                    or p.confidence > 0.65
+                    or p.air
+                    or p.timeline
+                    or p.stream
+                    or p.exterior
+                    or p.inferred_duration
+                    or p.recovered_controls is not None
+                    or not a.time < p.time < end
+                ):
+                    continue
+                if any(m.kind in ("s_step", "s_end") and p.time < m.time < end for m in markers):
+                    continue
+                if any(
+                    m.time == p.time
+                    and m.kind == "ex"
+                    and m.air
+                    and m.confidence > 0.92
+                    and _same_position(m, p)
+                    for m in markers
+                ):
+                    drop.add(id(p))
+        markers[:] = [m for m in markers if id(m) not in drop]
+        heads.remove(a)
+        for i, m in enumerate(tips):
+            serial += 1
+            head = replace(a, straight_fan=True, stream=serial, recovered_controls=())
+            if tail is not None:
+                # The last distinct one-column pose sits just before
+                # the common tip. Keep one C2S tick between the two.
+                head.recovered_controls = ((end - a.time - 2 / HZ, m.lane, 1),)
+                if not i:
+                    m = replace(shared[0], air_curve=((float(tail - end), side, n, 80, False),))
+                else:
+                    m = replace(
+                        shared[0], air="UC", air_height=None, stem_confidence=0, air_confidence=0.66
+                    )
+            markers.extend([head, replace(m, stream=serial)])
         markers.sort(key=lambda m: (m.time, m.lane))

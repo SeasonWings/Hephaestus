@@ -77,7 +77,7 @@ class Scroll:
                     rounded.append((tick, y))
                     last = tick
                 return [
-                    (timing.recording_time(a), (y - z) * timing.bpm * 8 / (b - a))
+                    (timing.recording_time(a), (y - z) / (timing.time(b) - timing.time(a)))
                     for (a, y), (b, z) in pairwise(rounded)
                 ] + [(timing.recording_time(last), 1.0)]
             return [(a, (y - z) / (b - a)) for (a, y), (b, z) in pairwise(timeline)] + [
