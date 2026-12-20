@@ -749,3 +749,46 @@ def detect(strip, seconds, air_strip=None):
         _under_rails(strip, air_strip, found, scale, score)
         _covered_arrows(strip, air_strip, found, rows, scale)
     return sorted(found, key=lambda m: (m.time, m.lane))
+
+
+def covered_down_arrows(strip, high, markers, bars, scale):
+    """Look for a separate EX carrying a down arrow underneath an AIR action.
+
+    A long-note head cannot own the arrow. Keep the original long note
+    and recover a short parent only with independent directional evidence.
+    """
+    probes = {}
+    for m in markers:
+        if (
+            m.kind not in ("exslide", "exhold")
+            or m.width < 4
+            or m.exterior
+            or m.timeline
+            or m.inferred_duration
+            or m.air
+            or m.air_curve
+        ):
+            continue
+        if not any(
+            abs(q.time - m.time) < 0.018
+            and q.confidence > 0.5
+            and q.lane < m.lane + m.width
+            and q.lane + q.width > m.lane
+            for q in bars
+        ):
+            continue
+        if any(
+            q.kind in ("tap", "ex", "flick", "h_end", "s_end")
+            and abs(q.time - m.time) < 0.013
+            and q.lane < m.lane + m.width
+            and m.lane < q.lane + q.width
+            for q in markers
+        ):
+            continue
+        probes[m.time, m.lane, m.width] = Marker(m.time, m.lane, m.width, "ex", 0.66)
+    pending = list(probes.values())
+    attach_air(strip, high, pending, scale)
+    added = [m for m in pending if m.air in ("DL", "DR") and m.air_confidence > 0.90]
+    if added:
+        markers.extend(added)
+        markers.sort(key=lambda m: (m.time, m.lane))

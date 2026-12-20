@@ -396,8 +396,13 @@ def serialize(
         if any(x < 1 or x > 31 for _, x, _ in trace.points):
             extended = True
         lines.extend(_trace_rows(trace, timing))
+    by_timeline = defaultdict(list)
+    for box in crushes:
+        by_timeline[box.timeline].append(box)
+    for timeline, boxes in by_timeline.items():
+        select(timeline)
+        lines.extend(_crush_rows(boxes, timing))
     select(0)
-    lines.extend(_crush_rows(crushes, timing))
     for run in runs:
         start = max(0, round(timing.tick(run.time) / C2S_UNIT) * C2S_UNIT)
         period = max(1, round((timing.tick(run.end) - start) / run.steps))

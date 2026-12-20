@@ -10,7 +10,7 @@ from scipy.special import expit
 from . import air, contours, ribbon, vision
 from .air import Action
 from .paths import _center
-from .projection import HZ
+from .projection import COL, HZ
 
 RATE = HZ // 4
 GRID = (np.arange(128) + 0.5) / 8
@@ -136,11 +136,40 @@ def _segment(net, old, air):
     return proposed
 
 
+def _solid(strip, p):
+    """A clipped center highlight can be featureless on a stacked straight."""
+    if len(p.points) < 2:
+        return False
+    a, b = p.head, p.points[-1]
+    if (
+        a.stream
+        or a.exterior
+        or a.width < 3
+        or (a.lane, a.width) != (b.lane, b.width)
+        or not 0.08 < b.time - a.time < 2.5
+        or any(q.kind != "control" for q in p.points[:-1])
+    ):
+        return False
+    if all(q.width > 0.7 * a.width and abs(_center(q) - _center(a)) < 0.75 for q in p.points):
+        return False
+    i, j = round(a.time * HZ), round(b.time * HZ)
+    if i < 0 or j >= len(strip):
+        return False
+    im = strip[i + 6 : j - 5 : 2, a.lane * COL + 5 : (a.lane + a.width) * COL - 5]
+    blue, green, red = np.moveaxis(im.astype("i2"), 2, 0)
+    filled = ((blue > 125) & (blue >= red - 16)).mean(1)
+    flat = np.ptp((green + 0.15 * blue)[:, 9:-9], axis=1)
+    return np.mean(filled > 0.90) > 0.91 and np.median(blue) > 208 and np.mean(flat < 75) > 0.80
+
+
 def ground(net, paths, strip, scale):
     for p in paths:
         if not p.kind.endswith("slide") or p.no_line or p.head.timeline or p.head.straight_fan:
             continue
         if p.head.recovered_controls is not None:
+            continue
+        if _solid(strip, p):
+            p.points = p.points[-1:]
             continue
         nodes = [p.head, *p.points]
         indices = [i for i, m in enumerate(nodes) if m.kind != "control"]

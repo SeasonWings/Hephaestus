@@ -160,6 +160,7 @@ def geometry(a, b):
         "left_error": float(matched[3]),
         "right_error": float(matched[4]),
         "height_error": float(matched[5]),
+        "over95": sum(1 for (i, j), v in scores.items() if 2 * v[0] >= 0.95 * (areas[i] + predictions[j])),
         "over99": sum(1 for (i, j), v in scores.items() if 2 * v[0] >= 0.99 * (areas[i] + predictions[j])),
     }
 

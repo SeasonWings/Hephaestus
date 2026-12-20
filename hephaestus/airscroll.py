@@ -35,20 +35,47 @@ class ArrowClock:
         return self.frequency / _GAME_FREQUENCY, cycles / _GAME_FREQUENCY
 
 
-def _signal(views, m, ix, s, u, shift):
+def _signal(views, m, ix, s, u, shift, down=False):
     field, times = views[:2]
     horizon = field.base / field.slope
     d = field.judge_y + horizon
     height = (s * 233 + (16 if shift else 0)) / 58.25
     radius = _WIDTH[m.width] * m.width / 2
     slope = (0.58778525229 - 0.27876825792 * max(m.width - 8, 0) / 8) * radius * 64 / 233
-    x = m.lane + m.width / 2 - 8 + shift / 64 * s + u * radius + shift / 900 * radius * (1 - np.abs(u))
+    center = (-1 if down else 1) * shift / 900 * radius
+    x = m.lane + m.width / 2 - 8 + shift / 64 * s + u * radius + center * (1 - np.abs(u))
     den = 1 + (m.time - times[ix, None, None]) / field.seconds - 0.0077 * height
     px = field.cx + field.slope * d * x / den
     py = (d - 49.3 * height) / den - horizon
     green = sample(views, ix[:, None, None], px, py)
+    if down:
+        green = -green
     signal = np.clip((green.astype("f") - 10) / 75, 0, 1)
     return signal, slope
+
+
+def fast_direction(views, marker, start):
+    """Score projected arrow faces over the available high-speed frames."""
+    delay = marker.time - views.times
+    ix = np.flatnonzero((delay >= -0.003) & (delay < 2.3 * views.field.seconds) & (views.times >= start))
+    if not len(ix):
+        return
+    s = np.linspace(0.073, 0.97, 19)[:, None]
+    u = np.linspace(-1.65, 1.65, 29)[None]
+    region = abs(u[0]) < 0.98
+    weight = np.exp(-delay[ix] / views.field.seconds)
+    scores = []
+    for down, labels in ((False, ("UL", "UC", "UR")), (True, ("DR", "DC", "DL"))):
+        for shift, label in zip((-150, 0, 150), labels, strict=True):
+            v, _ = _signal(views, marker, ix, s, u, shift, down)
+            # Neighboring arrows can project onto the same spot. Require
+            # a stronger matching color on the face than on its flanks.
+            energy = v[:, :, region].mean((1, 2)) - 0.6 * v[:, :, ~region].mean((1, 2))
+            scores.append((float(np.average(energy, weights=weight)), label))
+    scores.sort(reverse=True)
+    strength, tag = scores[0]
+    if strength > 0.025 and strength - scores[1][0] > 0.005:
+        return tag, min(0.85, 0.48 + 1.7 * strength)
 
 
 def _directions(views, m):

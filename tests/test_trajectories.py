@@ -61,6 +61,10 @@ def test_exact_area_at_crossing_penalizes_duplicate_and_missing_paths():
     summary = trajectories.summarize([{"test": metrics}])["test"]
     assert summary["dice"] == pytest.approx(0.75)
     assert summary["over99"] == 1
+    near = a.copy()
+    near[:, 1] += 0.08
+    matched = trajectories.geometry([a], [near])
+    assert matched["over95"] == 1 and matched["over99"] == 0
     assert trajectories.geometry([a], [])["overlap"] == 0
     assert json.loads(json.dumps(summary)) == summary
 

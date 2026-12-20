@@ -213,6 +213,29 @@ def estimate(strip, pcm, markers, bpm=None, downbeat=None, lag=None):
     return Timing(bpm, round(anchor, 6), computed if lag is None else lag, n, ratio, strength, snap)
 
 
+def regular_grid(clock, markers):
+    """Allow two rows of observation jitter only on stable, auto-fit grids.
+
+    A release just past a half-beat boundary creates a second judgment at
+    almost the same instant in the player. Do not widen the window in
+    sections with irregular timing or sub-frame exterior caps.
+    """
+    if clock.snap_window != 0.00175 or clock.fit_ratio < 0.8:
+        return
+    ticks = np.array(
+        [
+            clock.tick(m.time)
+            for m in markers
+            if not m.exterior and not m.inferred_duration and not m.timeline
+        ]
+    )
+    if len(ticks) < 48:
+        return
+    residual = abs(ticks - 30 * np.rint(ticks / 30)) / (clock.bpm * 8)
+    if np.mean(residual <= clock.snap_window) >= 0.8:
+        clock.snap_window = 0.0035
+
+
 def quantize(tick, bpm, window=0.0045):
     """Use musical subdivisions only if the fit is better than the observation jitter."""
     for grid in (480, 240, 160, 120, 96, 80, 60, 48, 40, 30, 20, 15):

@@ -14,6 +14,7 @@ class Box:
     lane: int
     width: int
     height: int  # In 0.05 UGC units relative to the ground.
+    timeline: int = 0
 
     def __post_init__(self):
         if not (
@@ -24,6 +25,8 @@ class Box:
             and 0 <= self.lane < self.lane + self.width <= 16
             and isinstance(self.height, int)
             and 0 <= self.height < 36 * 36
+            and isinstance(self.timeline, int)
+            and self.timeline >= 0
         ):
             raise ValueError("AIR-CRUSH 的时间、位置或高度无效。")
 

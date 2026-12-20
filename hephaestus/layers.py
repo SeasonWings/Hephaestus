@@ -1,6 +1,6 @@
 """Separate unison SLIDEs using counter cadence and the visible bridges between stems."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import replace
 from itertools import pairwise
 
@@ -116,7 +116,136 @@ def _switchbacks(f, group, n):
     return children
 
 
-def restore(f, ps, views, markers=(), orphan=None, *, high=None):
+def _reject_third_edge(notes, times, count):
+    """A two-by-two matching can leave one spurious third connection."""
+    groups = defaultdict(list)
+    for p in notes:
+        if (
+            not p.kind.endswith("slide")
+            or not p.points
+            or p.inferred_parent
+            or p.no_line
+            or p.head.exterior
+            or p.head.stream
+            or p.stacked
+            or p.shared_steps
+            or any(q.kind != "control" for q in p.points[:-1])
+        ):
+            continue
+        a, b = p.head, p.points[-1]
+        if 0.18 < b.time - a.time < 3:
+            groups[a.time, b.time].append(p)
+    remove = set()
+    for (t, u), group in groups.items():
+        if len(group) != 3:
+            continue
+        heads = Counter((p.head.lane, p.head.width) for p in group)
+        ends = Counter((p.points[-1].lane, p.points[-1].width) for p in group)
+        if len(heads) != 2 or len(ends) != 2:
+            continue
+        candidates = [
+            p
+            for p in group
+            if heads[p.head.lane, p.head.width] == 2 and ends[p.points[-1].lane, p.points[-1].width] == 2
+        ]
+        if len(candidates) != 1:
+            continue
+        p = candidates[0]
+        if p.air_path or p.points[-1].air:
+            continue
+        i, j = np.searchsorted(times, [t + 0.05, u + 0.065])
+        steps = np.diff(count[max(0, i - 1) : j])
+        pulses = steps[steps > 0.5]
+        # Both caps and an interior pulse must agree. The two surviving
+        # edges still account for every observed start and end exactly once.
+        if len(pulses) >= 3 and np.all(abs(pulses - 2) < 0.1):
+            remove.add(id(p))
+    if remove:
+        notes[:] = [p for p in notes if id(p) not in remove]
+
+
+def _rising_stack(notes, views, count, timing):
+    """Use the three successive sustain counts around a rising center stem."""
+    times = views.times
+    for p in list(notes):
+        if (
+            not p.inferred_rail
+            or len(p.air_path) != 1
+            or not p.kind.endswith("slide")
+            or not p.points
+            or p.stacked
+            or p.head.exterior
+            or p.head.timeline
+            or p.head.stream
+            or p.head.branch_confidence < 0.5
+        ):
+            continue
+        a, b, q = p.head, p.points[-1], p.air_path[0]
+        if (
+            not q.control
+            or q.height < 200
+            or b.air_curve
+            or b.air != "S"
+            or _center(b) != 8
+            or _center(q) != 8
+            or min(b.time - a.time, q.time - b.time) < 1.1
+        ):
+            continue
+        n = counter.layers(times, count, a.time, b.time)
+        if n < 3:
+            continue
+        # Look for a clean cutoff across several depths. A high, bright
+        # unison stem can stay visible later than a width-only estimate.
+        lo, hi = np.searchsorted(times, [q.time - 0.19, q.time + 0.43])
+        lit = (views.signal[lo:hi, 58:160, 126:130].max(2) > 25).mean(1)
+        ends = np.flatnonzero(lit < 0.14)
+        if (
+            len(ends) < 2
+            or ends[0] < 4
+            or np.mean(lit[: ends[0]] > 0.81) < 0.88
+            or ends[1] != ends[0] + 1
+        ):
+            continue
+        cut = float(times[lo + ends[0]])
+        if timing:
+            end_tick = timing.stamp(b) + round((timing.tick(cut) - timing.stamp(b)) / 240) * 240
+            beat = timing.recording_time(end_tick)
+            if abs(beat - cut) < 0.026:
+                cut = beat
+        if cut <= b.time + 1:
+            continue
+        # A pair of adjacent HUD updates can represent the same chord.
+        first, last = np.searchsorted(times, [b.time + 0.4, cut - 0.025])
+        idx = np.flatnonzero(np.diff(count[first:last]) > 0.5) + first + 1
+        if len(idx) < 5:
+            continue
+        impulses = np.split(idx, np.flatnonzero(np.diff(times[idx]) > 0.057) + 1)
+        observed = [count[g[-1]] - count[g[0] - 1] for g in impulses]
+        if len(observed) < 5 or np.mean(abs(np.asarray(observed) - n) < 0.15) < 0.8:
+            continue
+        following = [
+            z
+            for z in notes
+            if z is not p
+            and abs(z.head.time - a.time) < 0.008
+            and z.points
+            and z.points[-1].time > cut + 1.1
+        ]
+        if not following or any(a.time + 0.01 < z.head.time < cut + 1.05 for z in notes):
+            continue
+        after = counter.layers(
+            times, count, cut + 0.03, min(cut + 2.8, min(z.points[-1].time for z in following))
+        )
+        if after != len(following) or not 2 <= n - after <= 12:
+            continue
+        if sum(z.head is a for z in notes) != 1:
+            continue
+        p.air_path = [replace(q, time=cut)]
+        p.stacked = True
+        notes.extend(replace(p, air_path=p.air_path.copy()) for _ in range(n - after - 1))
+
+
+def restore(f, ps, views, markers=(), orphan=None, *, high=None, timing=None):
     if markers and orphan is not None:
         _coincident_steps(f, ps, markers, orphan)
     _unison(ps, views)
@@ -171,6 +300,8 @@ def restore(f, ps, views, markers=(), orphan=None, *, high=None):
                     ps.extend(additions)
     if high is not None:
         returns.split_landings(views, high, ps, markers, count)
+    _reject_third_edge(ps,times,count)
+    _rising_stack(ps,views,count,timing)
 
 
 def _unison(notes, views):

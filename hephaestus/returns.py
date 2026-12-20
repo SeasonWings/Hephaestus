@@ -8,7 +8,8 @@ import numpy as np
 from scipy.ndimage import gaussian_filter1d, median_filter
 from scipy.signal import find_peaks
 
-from . import counter
+from . import contours, counter, elevation
+from . import volume as evidence
 from .air import Action
 from .airview import LANES, LEVELS, project, sample, volume
 from .edges import BASE_SECONDS, OVERLAP_ROWS, Marker
@@ -455,3 +456,112 @@ def split_landings(views, high, paths, markers, count):
                 p.air_path = curve
                 p.inferred_rail = True
             break
+
+
+def _edge_fit(v, m, landing, width, height, quiet):
+    """Fit the width and altitude independently, holding the field edge fixed."""
+    dt = landing.time - m.time
+    if dt <= 0:
+        return
+    u = np.linspace(0.03, 0.992, 57)
+    progress = np.array([1 - np.maximum(0, 1 - u / d) ** 2 for d in (0.28, 0.46, 0.65, 1.0)] + [u, u**2])
+    widths = m.width + (width - m.width) * progress
+    x = widths / 2 if m.lane == 0 else 16 - widths / 2
+    peak = np.array([0.08, 0.25, 0.4, 0.52, 0.65, 0.75])[:, None]
+    rise = np.minimum(1, u / peak)
+    fall = np.maximum(0, (u - peak) / (1 - peak))
+    ceiling = np.arange(max(5, height), max(5, height) + 3.1, 0.25)[:, None, None]
+    arc = ceiling - (ceiling - 5) * (1 - rise) ** 1.7 - (ceiling - height) * fall**2
+    profiles = np.vstack([arc.reshape(-1, len(u)), 5 + (height - 5) * u])
+    centers, z = np.broadcast_arrays(x[:, None], profiles[None])
+    t = np.broadcast_to(m.time + u * dt, centers.shape)
+    response, _ = evidence.line_values(v, t, centers, z)
+    scores = response.mean(2) - 0.02 * np.maximum(0, z.max(2) - 5)
+    i, j = np.unravel_index(scores.argmax(), scores.shape)
+    row = response[i, j]
+    if scores[i, j] < 0.68 or row[-12:].mean() < 0.22 or np.mean(row > 0.38) < 0.74:
+        return
+    # Use integer widths at their measured crossings, then retain changes
+    # in altitude after the horizontal motion has settled.
+    points = []
+
+    def knot(fraction, size, level, control=True):
+        lane = 0 if not m.lane else 16 - size
+        return Action(float(m.time + dt * fraction), lane, size, control, round(20 * (level - 1)))
+
+    for size in range(m.width - 1, width, -1):
+        phase = np.interp(size, widths[i, ::-1], u[::-1])
+        points.append(knot(phase, size, np.interp(phase, u, profiles[j])))
+    for phase, level, span in zip(u[::6], profiles[j, ::6], widths[i, ::6], strict=True):
+        if span > width + 0.26 or phase > 0.95:
+            continue
+        p = knot(phase, width, level)
+        if (not points or p.time > points[-1].time + 0.012) and (
+            not points or points[-1].width != width or abs(points[-1].height - p.height) >= 3
+        ):
+            points.append(p)
+    points.append(knot(1.0, width, height, quiet))
+    return float(scores[i, j]), points
+
+
+def edge_landings(views, high, paths, scale):
+    """A side rail can descend onto a HOLD, with or without a pink action."""
+    anchors = [p.head for p in paths if p.kind.endswith("hold") and not p.head.exterior]
+    for p in paths:
+        m = p.points[-1] if p.points else p.head
+        if (
+            p.air_path
+            or p.head.exterior
+            or m.air != "S"
+            or m.air_height != 80
+            or m.air_curve
+            or m.stem_confidence < 0.80
+            or m.inferred_duration
+            or m.timeline
+            or not (m.lane == 0 or m.lane + m.width == 16)
+        ):
+            continue
+        near = [
+            o
+            for o in anchors
+            if 0.19 < o.time - m.time < 1.46
+            and (o.lane == m.lane == 0 or m.lane + m.width == o.lane + o.width == 16)
+        ]
+        if not near:
+            continue
+        trail = contours.follow(high, m, scale=scale, duration=1.58)
+        if not trail:
+            continue
+        times, x, power = trail
+        if times[-1] - m.time < 0.15 or power.mean() < 0.55 or np.ptp(x) > m.width / 2 + 1:
+            continue
+        for end in near:
+            if not 0.027 < end.time - times[-1] < 0.21 or any(
+                q.air_path
+                and abs((q.points[-1] if q.points else q.head).time - m.time) < 0.009
+                and abs(q.air_path[-1].time - end.time) < 0.016
+                for q in paths
+            ):
+                continue
+            boxes = views.boxes
+            visible = boxes[(boxes[:, 0] > end.time - 0.5) & (boxes[:, 0] < end.time + 0.017)]
+            bars = [
+                q
+                for q in elevation._seeds(views.field, visible)
+                if abs(q[0] - end.time) < 0.012 and q[1:3] == (end.lane, end.width) and 2.5 <= q[3] <= 8
+            ]
+            if bars and end.width <= m.width:
+                choices = [_edge_fit(views, m, end, end.width, float(bars[0][3]), False)]
+            elif not bars and end.time - times[-1] > 0.065:
+                choices = [
+                    _edge_fit(views, m, end, width, 1.0, True)
+                    for width in range(1, min(m.width, end.width, 6) + 1)
+                ]
+            else:
+                continue
+            fit = max((q for q in choices if q), key=lambda q: q[0], default=None)
+            if fit:
+                p.air_height = 80
+                p.air_path = fit[1]
+                p.inferred_rail = p.air_path[-1].control
+                break

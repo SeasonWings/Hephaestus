@@ -19,6 +19,7 @@ from . import (
     airscroll,
     background_rails,
     cadence,
+    cascades,
     chords,
     continuity,
     crossings,
@@ -52,10 +53,10 @@ from . import (
 )
 from . import layers as stacks
 from .airview import CameraSamples, Views
-from .edges import BASE_SECONDS, Marker, detect
+from .edges import BASE_SECONDS, Marker, covered_down_arrows, detect
 from .paths import reconstruct
 from .projection import HZ, WIDTH, Field, FrameMotion, calibrate, scan
-from .rhythm import Timing, estimate
+from .rhythm import Timing, estimate, regular_grid
 from .steps import (
     emerging,
     paired_flick_runs,
@@ -199,6 +200,7 @@ def assemble(
             airjoin.shared_arcs(high, notes, actions, seconds / BASE_SECONDS, sample)
             strands.under_caps(high, views, notes, orphan, actions, seconds / BASE_SECONDS, bpm)
             crossings.recover(strip, high, views, notes, markers, bars, timing, sample)
+            returns.edge_landings(views, high, notes, seconds / BASE_SECONDS)
         actions = [q for p in notes for q in p.air_path if not q.control]
 
         def observed(bar):
@@ -218,7 +220,7 @@ def assemble(
     if outer:
         outfield.rebuild(outer, notes, orphan)
     if views is not None:
-        stacks.restore(strip, notes, views, markers, orphan, high=high)
+        stacks.restore(strip, notes, views, markers, orphan, high=high, timing=timing)
     if edited:
         # The editor and UGC report use the original marker identities.
         for p in notes:
@@ -736,6 +738,13 @@ def analyze(path, progress=lambda *_: None, bpm=None, downbeat=None, lag=None):
             result._sample_rail,
             timing,
             align=bpm is None and downbeat is None and lag is None,
+        )
+        covered_down_arrows(strip, high, markers, bars, field.seconds / BASE_SECONDS)
+    if bpm is None and downbeat is None and lag is None:
+        regular_grid(timing, markers)
+    if views is not None:
+        result.scrolls, result.crushes = cascades.recover(
+            path, views, markers, timing, result.scrolls, result.crushes, camera.crush_faces
         )
     return result
 
