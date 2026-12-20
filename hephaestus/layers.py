@@ -116,6 +116,45 @@ def _switchbacks(f, group, n):
     return children
 
 
+def _overlaid_cap(strip, group, times, count):
+    """An outgoing head and an incoming tail can look like a second, wider tail."""
+    cross, wide = sorted(group, key=lambda p: p.points[-1].width)
+    a, b = cross.head, cross.points[-1]
+    c, d = wide.head, wide.points[-1]
+    if (
+        not a.width == b.width == c.width == 8
+        or d.width != 16
+        or a.lane + c.lane != 8
+        or b.lane != c.lane
+        or d.confidence >= 0.75
+        or b.confidence < 0.92
+        or c.confidence >= a.confidence
+        or wide.air_path
+        or d.air
+        or b.air
+        or not 0.37 < d.time - c.time < 1.4
+    ):
+        return
+    i, j = np.searchsorted(times, [c.time + 0.29, d.time - 0.025])
+    jumps = np.diff(count[i:j])
+    pulses = jumps[jumps > 0.55]
+    if len(pulses) < 2 or np.any(abs(pulses - 1) > 0.08):
+        return
+    # Search for a second cyan ridge on the side opposite the
+    # arriving centerline. If it persists, the two paths may actually be separate.
+    y = np.rint(np.linspace(c.time + 0.013, min(c.time + 0.115, d.time), 40) * HZ).astype(int)
+    f = strip[y].astype(float)
+    if c.lane == 0:
+        f = f[:, ::-1]
+    blue, green, red = np.moveaxis(f, 2, 0)
+    light = (green - 0.33 * red > 158) & (blue > 140)
+    if (
+        light[:, 6 * COL : 10 * COL].any(1).mean() > 0.57
+        and light[:, 11 * COL : 14 * COL].any(1).mean() < 0.1
+    ):
+        return wide
+
+
 def _resolve_edges(strip, notes, times, count):
     """Remove redundant connections between coincident rows of caps."""
     groups = defaultdict(list)
@@ -137,6 +176,17 @@ def _resolve_edges(strip, notes, times, count):
             groups[a.time, b.time].append(p)
     remove = set()
     for (t, u), group in groups.items():
+        if len(group) == 2 and all(p.kind == "exslide" for p in group):
+            wide = _overlaid_cap(strip, group, times, count)
+            if wide and any(
+                q.kind.endswith("slide")
+                and abs(q.head.time - u) < 0.006
+                and q.head.width == 8
+                and q.head.lane != wide.head.lane
+                and not q.head.exterior
+                for q in notes
+            ):
+                remove.add(id(wide))
         if len(group) > 3:
             corrected = folds.resolve(strip, group, times, count)
             if corrected:
@@ -250,6 +300,120 @@ def _rising_stack(notes, views, count, timing):
         notes.extend(replace(p, air_path=p.air_path.copy()) for _ in range(n - after - 1))
 
 
+def _merged_hold(f, p, m, ts, count):
+    a, b = p.head, p.points[-1]
+    # Both approaching lines must remain individually visible for a
+    # portion of the path, and both actions must count on every release.
+    samples = np.linspace(a.time + 0.013, b.time - 0.013, 75)
+    x, _ = contours.project([a, *p.points], samples)
+    keep = abs(x - 8) > 0.48
+    if keep.sum() < 9:
+        return
+    ix = np.rint(x[keep] * COL - 0.5).astype(int)
+    iy = np.rint(samples[keep] * HZ).astype(int)
+    for xx in (ix, 16 * COL - 1 - ix):
+        blue, green, red = f[iy, xx].astype(float).T
+        if np.mean((green - 0.33 * red > 155) & (blue > 145)) < 0.73:
+            return
+    if not all(
+        np.interp(q.time + 0.133, ts, count) - np.interp(q.time + 0.012, ts, count) >= 1.85
+        for q in p.air_path
+    ):
+        return
+    controls = [replace(q, lane=16 - q.lane - q.width) for q in p.points[:-1]]
+    return replace(p, head=m, points=[*controls, b], air_path=list(p.air_path), stacked=True)
+
+
+def _shared_release(f, high, ps, markers, view, hits):
+    """Check an apparently single centered tail for a second incoming path."""
+    by_time = defaultdict(list)
+    for p in ps:
+        if p.kind.endswith("slide") and p.points:
+            by_time[p.head.time, p.points[-1].time].append(p)
+    for (start, stop), paths in by_time.items():
+        if len(paths) != 1 or not 0.30 < stop - start < 1.7:
+            continue
+        p = paths[0]
+        a, b = p.head, p.points[-1]
+        if (
+            p.stacked
+            or p.inferred_parent
+            or p.no_line
+            or p.shared_steps
+            or b.air not in ("H", "S")
+            or _center(b) != 8
+            or a.exterior
+            or b.exterior
+            or a.timeline
+            or b.timeline
+            or a.stream
+            or b.stream
+            or b.air_curve
+            or any(q.kind != "control" for q in p.points[:-1])
+        ):
+            continue
+        i, j = np.searchsorted(view.times, [start + 0.046, stop - 0.027])
+        jumps = np.diff(hits[i:j])
+        pulses = jumps[jumps > 0.7]
+        if len(pulses) < 3 or not np.all(abs(pulses[:2] - 2) < 0.1):
+            continue
+        if b.air == "H" and len(p.air_path) >= 2 and (a.lane == 8 or a.lane + a.width == 8):
+            # Unpaired SLIDE heads survive the first pass as taps. Transfer
+            # that head instead of adding a second event at its position.
+            taps = [
+                q
+                for q in ps
+                if q.head.time == start
+                and q.head.kind == a.kind
+                and q.kind in ("tap", "ex")
+                and not q.air_path
+                and not q.head.air
+                and q.head.width == a.width
+                and q.head.lane + a.lane + a.width == 16
+                and not q.head.stream
+                and not q.head.exterior
+                and not q.head.timeline
+                and q.head.confidence > 0.55
+            ]
+            if len(taps) != 1:
+                continue
+            twin = _merged_hold(f, p, taps[0].head, view.times, hits)
+            if twin:
+                ps[ps.index(taps[0])] = twin
+                p.stacked = True
+        elif (
+            b.air == "S"
+            and b.air_height == 80
+            and not p.air_path
+            and a.width == 16
+            and len(p.points) == 1
+            and len(pulses) >= 4
+            and np.all(abs(pulses - 2) < 0.1)
+        ):
+            # A second, coincident full-width SLIDE is invisible until the
+            # two airborne branches diverge. Require the tiled down chord.
+            rows = defaultdict(list)
+            for m in markers:
+                if (
+                    0.22 < m.time - stop < 1.2
+                    and m.kind in ("tap", "ex")
+                    and m.air == "DC"
+                    and not m.exterior
+                    and not m.timeline
+                ):
+                    rows[m.time].append(m)
+            for row in rows.values():
+                if sorted((m.lane, m.width) for m in row) != [(0, 8), (8, 8)]:
+                    continue
+                arcs = returns._level_split(view, high, b, row[0])
+                if arcs:
+                    p.air_path, other = arcs
+                    p.inferred_rail = True
+                    p.stacked = True
+                    ps.append(replace(p, air_path=other))
+                    break
+
+
 def restore(f, ps, views, markers=(), orphan=None, *, high=None, timing=None):
     if markers and orphan is not None:
         _coincident_steps(f, ps, markers, orphan)
@@ -305,6 +469,7 @@ def restore(f, ps, views, markers=(), orphan=None, *, high=None, timing=None):
                     ps.extend(additions)
     if high is not None:
         returns.split_landings(views, high, ps, markers, count)
+        _shared_release(f, high, ps, markers, views, count)
     _resolve_edges(f, ps, times, count)
     _rising_stack(ps,views,count,timing)
 

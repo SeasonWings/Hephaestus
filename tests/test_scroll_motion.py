@@ -274,7 +274,8 @@ def test_two_visible_exposures_measure_a_rapid_terminal_before_the_faded_strip_e
     assert rate == 8 and end == pytest.approx(0.3 + 250 / 4800)
 
 
-def test_violet_votes_count_each_frame_once_and_recover_a_short_rising_stack():
+@pytest.mark.parametrize("level", [0, 2])
+def test_violet_votes_count_each_frame_once_and_recover_a_short_rising_stack(level):
     from hephaestus import crush_depth
     from hephaestus.airview import Views
     from hephaestus.crush import Box
@@ -291,7 +292,7 @@ def test_violet_votes_count_each_frame_once_and_recover_a_short_rising_stack():
         for j in range(5):
             x = 0
             w = 6 - j
-            h = 2 + j
+            h = level + j
             q = (
                 1
                 + (1 + j * 5 / (8 * timing.bpm) - t + 0.0033 + (h - 3) * 0.00021) / g.seconds
@@ -300,11 +301,15 @@ def test_violet_votes_count_each_frame_once_and_recover_a_short_rising_stack():
             y = (depth - 49.3 * h) / q - horizon
             pitch = g.slope * depth * (y + horizon + 4.3) / (depth - 49.3 * h)
             data.append((t, g.cx + pitch * (x + w / 2 - 8), y, pitch * (w - 0.25), 8))
-    head = Box(1.0, 0, 6, 40)
+    head = Box(1.0, 0, 6, 20 * level)
     detections = np.asarray(data)
     same_frame = np.repeat(detections[-5:], 4, axis=0)
     assert not crush_depth.detect(same_frame, [], [head], g, timing, view)
     runs = crush_depth.detect(detections, [], [head], g, timing, view)
+    if not level:
+        # Repeated floor caps need separate cadence evidence for a CRUSH train.
+        assert not runs
+        return
     assert len(runs) == 1 and runs[0].steps == 4
     assert (runs[0].height, runs[0].end_height, runs[0].end_width) == (40, 120, 2)
     assert runs[0].end == pytest.approx(1 + 20 / (8 * timing.bpm))

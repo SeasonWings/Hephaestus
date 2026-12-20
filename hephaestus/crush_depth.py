@@ -46,7 +46,8 @@ def _votes(samples, points, first):
     return np.maximum.reduceat(strength, first, axis=-1).sum(-1)
 
 
-def _ends(samples, first, level):
+def _ends(samples, first, start):
+    level = start[2]
     # The last action must map to a legal lane and an observed height.
     height = samples[:, :, 2]
     step, index = np.where(
@@ -63,7 +64,12 @@ def _ends(samples, first, level):
         & (x + width <= 16)
         & (abs(points[:, 2] - z) < 0.227)
         & (abs(points[:, 1] - width) < 0.48)
-        & (abs(z - level) >= np.maximum(2, 0.54 * step))
+        & (
+            abs(z - level)
+            >= np.maximum(
+                2, np.where((z > level) & ((x != start[0]) | (width != start[1])), 0.39, 0.54) * step
+            )
+        )
         & (abs(z - level) <= 3 * step)
     )
     indices = np.unique(np.column_stack([step, x, width, z])[ok].astype(int), axis=0)
@@ -80,7 +86,7 @@ def _match(clip, first, field, head, period):
     if _votes(samples[:1], start[None], first)[0] < 1.45:
         return
     best = None
-    for n, ends in _ends(samples, first, start[2]):
+    for n, ends in _ends(samples, first, start):
         # The number of intermediate actions is part of the hypothesis.
         # Missing every other step is evidence for a coarser interval.
         ramp = start + (ends[:, None] - start) * np.arange(1, n + 1)[None, :, None] / n
@@ -147,6 +153,18 @@ def _heads(raw, boxes, markers, field):
 
 def _rapid(raw, boxes, markers, field, clock):
     for head, attached in _heads(raw, boxes, markers, field):
+        # At ground level repeated single taps can project into a short
+        # vertical stack. The separate floor solver checks their cadence.
+        if not head.height:
+            continue
+        if any(
+            0 < head.time - q.time < 0.007
+            and q.height > head.height
+            and q.lane == head.lane
+            and q.width == head.width
+            for q in boxes
+        ):
+            continue
         clip, first = _samples(raw, head.time, 0.41, 0.125)
         if not 12 <= len(clip) <= 1300 or len(first) < 3:
             continue

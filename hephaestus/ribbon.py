@@ -47,7 +47,7 @@ def _interpolate(knots, t):
     return np.interp(t, times, [_center(p) for p in knots]), np.interp(t, times, [p.width for p in knots])
 
 
-def _controls(t, x, w, constant, *, extended=False, optical=False):
+def _controls(t, x, w, constant, *, extended=False, optical=False, height=None):
     n = len(t)
     wi = np.rint(w).clip(1, 16)
     lane = np.rint(x - wi / 2)
@@ -90,6 +90,8 @@ def _controls(t, x, w, constant, *, extended=False, optical=False):
         )
 
     costs = cost(x, centers) + 0.22 * cost(w, wi)
+    if height is not None:
+        costs += 0.22 * cost(height, height)
     penalty = (0.042 if constant else 0.085) if optical else (0.37 if constant else 0.56)
     costs += penalty
     costs[(t[v] - t[u]) < (0.004 if optical else 0.013)] = 1e6

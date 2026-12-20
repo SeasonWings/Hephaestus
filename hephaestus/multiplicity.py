@@ -872,6 +872,121 @@ def shared_bands(strip, markers, views, clock):
         markers.sort(key=lambda m: (m.time, m.lane))
 
 
+def _taper(strip, start, stop, lane):
+    """Measure both outside edges where the AIR stem obscures the centerline."""
+    phase = np.linspace(0.16, 0.86, 49)
+    y = np.rint((start + phase * (stop - start)) * HZ).astype(int)
+    x = lane * COL
+    # Work from the unlit edge towards the center on both sides.
+    blue = strip[y, :, 0].astype(float)
+    side = np.minimum(blue, blue[:, ::-1])
+    light = side[:, x + 4 : x + COL].mean(1)
+    if np.median(light) < 45:
+        return
+    band = side[:, x - COL - 5 : x + COL]
+    present = band > np.maximum(10, 0.14 * light[:, None])
+    edge = (x - COL - 5 + 0.5 + present.argmax(1)) / COL
+    choices = np.arange(0.25, 1.01, 0.125)
+    model = (lane - 1) + np.minimum(1, phase / choices[:, None])
+    loss = np.mean(np.minimum(abs(edge - model), 0.5), 1)
+    j = loss.argmin()
+    if loss[j] > 0.12 or np.ptp(np.quantile(edge, [0.05, 0.95])) < 0.45:
+        return
+    return float(choices[j])
+
+
+def nested_starts(strip, markers, views, bars):
+    """Separate a red TAP inside a blue cap before a full-width changeover."""
+    rows = defaultdict(list)
+    for m in markers:
+        rows[m.time].append(m)
+    serial = max((m.stream for m in markers), default=0)
+    count = None
+    for t, row in rows.items():
+        heads = [
+            m
+            for m in row
+            if m.kind == "tap"
+            and m.air == "S"
+            and m.air_height == 80
+            and m.stem_confidence > 0.92
+            and 2 * m.lane + m.width == 16
+            and 2 <= m.width <= 10
+        ]
+        if len(heads) != 1:
+            continue
+        a = heads[0]
+        if any(
+            m.exterior
+            or m.stream
+            or m.timeline
+            or m.air_curve
+            or m.height_edits
+            or m.kind not in ("tap", "slide", "hold")
+            or m.lane < a.lane - 1
+            or m.lane + m.width > a.lane + a.width + 1
+            or (m is not a and m.air)
+            for m in row
+        ):
+            continue
+        outer = {(m.lane, m.width) for m in row if m.kind == "slide" and m.confidence > 0.65}
+        if not {(a.lane - 1, a.width + 1), (a.lane, a.width + 1)} <= outer:
+            continue
+        # The blue lip must continue on both sides of the inner TAP.
+        y = round(t * HZ)
+        if y < 2:
+            continue
+        line = strip[y - 2 : y + 2].astype(float)
+        if (
+            min(
+                (line[:, x + 3 : x + COL - 3, 0] - line[:, x + 3 : x + COL - 3, 2]).mean(1).max()
+                for x in ((a.lane - 1) * COL, (a.lane + a.width) * COL)
+            )
+            < 75
+        ):
+            continue
+        stops = [
+            u
+            for u, group in rows.items()
+            if 0.36 < u - t < 3.6
+            and len(group) >= 2
+            and all(q.kind == "exslide" and q.width == 16 and q.stream for q in group)
+            and any(
+                abs(b.time - u) < 0.009
+                and 2 * b.lane + b.width == 16
+                and b.width < a.width
+                and abs(b.level - 5) < 0.12
+                and b.confidence > 0.9
+                for b in bars
+            )
+        ]
+        if len(stops) != 1:
+            continue
+        u = stops[0]
+        if any(t < stamp < u for stamp in rows):
+            continue
+        if count is None:
+            count = counter.sequence(views)
+        if count is None:
+            return
+        ts = views.times
+        i, j = np.searchsorted(ts, [t + 0.1, u - 0.02])
+        diff = np.diff(count[i:j])
+        if np.sum(abs(diff - 2) < 0.1) < 3:
+            continue
+        bend = _taper(strip, t, u, a.lane)
+        if bend is None:
+            continue
+        serial += 1
+        controls = (((u - t) * bend, a.lane, a.width),) if bend < 1 else ()
+        start = Marker(
+            t, a.lane - 1, a.width + 2, "slide", 0.76, stream=serial, recovered_controls=controls
+        )
+        end = Marker(u, a.lane, a.width, "s_end", 0.69, stream=serial)
+        markers[:] = [m for m in markers if m.time != t] + [a, start, end]
+        markers.sort(key=lambda m: (m.time, m.lane))
+
+
 def edge_fans(strip, markers, views, bars):
     """Separate a wide edge head into rays with individually visible tips."""
     rows = defaultdict(list)

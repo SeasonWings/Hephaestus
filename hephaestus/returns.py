@@ -337,6 +337,60 @@ def _departures(high, start, stop, scale, rays):
         return np.asarray(rows)
 
 
+def _level_split(view, high, b, end):
+    """Two mirrored departures from a shared, narrow cap followed by a quiet descent."""
+    t, u = b.time, end.time
+    dt = u - t
+    if b.width % 2:
+        return
+    data = _departures(high, t, u, view.field.seconds / BASE_SECONDS, 1)
+    if data is None:
+        return
+    segment = data[:, 0] / dt
+    # Estimate how quickly the two arms reach the outside columns.
+    edge = b.width // 2
+    shapes = []
+    for duration in (0.375, 0.5, 0.625, 0.75, 1.0):
+        for step in range(1, (8 - edge) // 2 + 1):
+            x = [8, 8 - step, edge + step, edge]
+            times = duration * np.array([0, 0.25, 0.75, 1.0])
+            err = np.median(np.abs(np.interp(segment, times, x) - data[:, 1]))
+            shapes.append((err, duration, times, x))
+    if not shapes:
+        return
+    err, finish, times, x = min(shapes, key=lambda q: q[0])
+    if err > 0.13 or finish > 0.79:
+        return
+    phase = np.linspace(0.1, 0.997, 80)
+    candidates = np.array(
+        [(j, e) for j in np.arange(finish, 0.91, 0.03125) for e in (0.55, 0.75, 1.0, 1.4, 2.0, 2.6)]
+    )
+    start, exponent = candidates.T[:, :, None]
+    z = 1 + 4 * np.maximum(0, 1 - (np.maximum(0, phase - start) / (1 - start)) ** 2) ** exponent
+    pos = np.interp(phase, times, x)
+    response = []
+    for center in (pos, 16 - pos):
+        val, _ = evidence.line_values(
+            view, np.broadcast_to(t + dt * phase, z.shape), np.broadcast_to(center, z.shape), z
+        )
+        response.append(val)
+    scores = np.mean(response, 0)
+    j = np.mean(scores[:, 45:], 1).argmax()
+    if any(r[j].mean() < 0.57 or r[j, -18:].mean() < 0.29 for r in response):
+        return
+    drop, power = candidates[j]
+    arc = [
+        Action(float(t + dt * q), center - edge, b.width, True, 80)
+        for q, center in zip(times[1:], x[1:], strict=True)
+    ]
+    if drop > finish:
+        arc.append(Action(float(t + dt * drop), 0, b.width, True, 80))
+    for q in np.arange(1, 7) / 6:
+        level = round(80 * (1 - q * q) ** power)
+        arc.append(Action(float(t + dt * (drop + q * (1 - drop))), 0, b.width, True, level))
+    return arc, [replace(m, lane=16 - m.lane - m.width) for m in arc]
+
+
 def _lifted_group(views, high, start, stop, n):
     # The green crest on the flat strip drifts laterally as height changes.
     # Select the stationary columns and the common vertical profile together.

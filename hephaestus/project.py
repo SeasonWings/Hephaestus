@@ -14,6 +14,9 @@ from . import (
     __version__,
     accents,
     air,
+    air_fans,
+    air_landing,
+    air_owners,
     airjoin,
     airpaths,
     airscroll,
@@ -28,7 +31,10 @@ from . import (
     crush_runs,
     decoration,
     drift,
+    edge_sustains,
     elevation,
+    gold_sweeps,
+    handoffs,
     hud,
     lettering,
     media,
@@ -53,6 +59,7 @@ from . import (
     stops,
     strands,
     sweeps,
+    tiers,
     ugc,
     underlay,
 )
@@ -209,6 +216,17 @@ def assemble(
             returns.elevated_actions(views, notes, bars)
             returns.vertical_landings(views, notes)
             rails.alternating_climbs(views, notes)
+            handoffs.paired(strip, high, views, notes, seconds / BASE_SECONDS)
+            if timing is not None:
+                tiers.high_tips(views, notes, timing)
+            air_owners.resolve(notes, views, bars)
+    if outer:
+        outfield.rebuild(outer, notes, orphan)
+    if views is not None:
+        stacks.restore(strip, notes, views, markers, orphan, high=high, timing=timing)
+        # Resolve multiplicity before giving a single-owner fallback its turn.
+        if high is not None:
+            air_landing.recover(views, notes, markers, bars)
         actions = [q for p in notes for q in p.air_path if not q.control]
 
         def observed(bar):
@@ -225,10 +243,6 @@ def assemble(
         unlinked.extend(
             b for b in bars if b.confidence > 0.90 and abs(b.level - 5.0) > 0.25 and not observed(b)
         )
-    if outer:
-        outfield.rebuild(outer, notes, orphan)
-    if views is not None:
-        stacks.restore(strip, notes, views, markers, orphan, high=high, timing=timing)
     if edited:
         # The editor and UGC report use the original marker identities.
         for p in notes:
@@ -386,7 +400,24 @@ class Project:
                         "reason": "从连续彩带推测了 SLIDE，请检查起止点、宽度和中间键",
                     }
                 )
-            if path.inferred_rail:
+            if (
+                path.air_path
+                and path.air_path[-1].control
+                and 0 < path.air_path[-1].time - anchor.time < 0.015
+                and (path.inferred_rail or anchor.air_curve)
+            ):
+                issues.append(
+                    {"time": anchor.time, "reason": "极短 AIRSLIDE 的尾点为推测值，请检查起落高度和持续时间"}
+                )
+            elif (
+                anchor.air == "H"
+                and len(anchor.air_curve) == 1
+                and anchor.air_curve[0][0] < 0.048
+            ):
+                issues.append(
+                    {"time": anchor.time, "reason": "极短 AIRHOLD 的动作条紧邻起点，请核对类型和尾点"}
+                )
+            elif path.inferred_rail:
                 issues.append(
                     {
                         "time": anchor.time,
@@ -774,7 +805,17 @@ def analyze(path, progress=lambda *_: None, bpm=None, downbeat=None, lag=None):
         slow_sections.recover(result, auto=bpm is None and downbeat is None and lag is None)
         repeats.patterned_crossings(strip, markers, views)
         multiplicity.edge_fans(strip, markers, views, bars)
+        multiplicity.nested_starts(strip, markers, views, bars)
         mirrors.recover(strip, high, markers, timing)
+        tiers.recover(result)
+        handoffs.recover(views, strip, markers, bars, timing)
+        tiers.short_arcs(views, strip, high, markers, bars)
+        tiers.short_holds(markers, bars)
+        tiers.floor_tips(views, markers, timing)
+        air_fans.recover(views, strip, high, markers, timing)
+        air_owners.remove_shadows(markers, bars)
+        gold_sweeps.recover(views, strip, markers, bars, timing)
+        edge_sustains.recover(views, strip, markers, timing)
         crush_depth.recover(result, camera)
     return result
 
