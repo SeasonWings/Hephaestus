@@ -5,7 +5,7 @@ from typing import NamedTuple
 import cv2
 import numpy as np
 
-from .crush import faces
+from .crush import faces, translucent_faces
 from .projection import Field
 
 # A 4-by-3 sensor sample has its center at (129.5, 120) in the camera ROI.
@@ -111,6 +111,7 @@ class CameraSamples:
         self.boxes = []
         self.crush_faces = []
         self.stack_faces = []
+        self.translucent_faces = []
         self.signal = np.empty((int(np.ceil(duration * 34)) + 2, ROWS, COLUMNS), np.int8)
         self.digits = np.empty((len(self.signal), 11, 32), np.uint8)
 
@@ -125,7 +126,10 @@ class CameraSamples:
         self.digits[len(self.times)] = cv2.cvtColor(image[8:19, 841:873], cv2.COLOR_BGR2GRAY)
         self.times.append(t)
         if self.collect_crush:
+            before = len(self.crush_faces) + len(self.stack_faces)
             self.crush_faces.extend(faces(t, image, self.stack_faces))
+            if len(self.crush_faces) + len(self.stack_faces) > before:
+                self.translucent_faces.extend(translucent_faces(t, image))
         boxes = _boxes(image)
         if len(boxes):
             self.boxes.append(np.column_stack((np.full(len(boxes), t), boxes)))

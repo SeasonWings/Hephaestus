@@ -1,4 +1,4 @@
-"""Measure unjudged AIR-SLIDE arcs that leave and return to the ground."""
+"""Trace AIR-SLIDE altitude over quiet arcs and confirmed action bars."""
 
 from collections import Counter, defaultdict
 from dataclasses import replace
@@ -671,3 +671,76 @@ def vertical_landings(view, paths):
             p.air_height = height
             p.air_path = [Action(t + dt * u, m.lane, m.width, True, h) for u, h in fit]
             p.inferred_rail = True
+
+
+def _level_change(views, m, end):
+    """Fit a flat start followed by a climb or descent into a measured bar."""
+    start = 1 + m.air_height / 20
+    dt = end.time - m.time
+    phase = np.linspace(0.06, 0.968, 73)
+    pivot = np.linspace(0.08, 0.91, 167)
+    motion = np.maximum(0, (phase - pivot[:, None]) / (1 - pivot[:, None]))
+    z = start + (end.level - start) * motion
+    times = np.broadcast_to(m.time + dt * phase, z.shape)
+    x = np.full(z.shape, m.lane + m.width / 2)
+    response, seen = evidence.line_values(views, times, x, z)
+    scores = response.mean(1)
+    i = scores.argmax()
+    turning = phase > pivot[i]
+    # A flat streak disappearing under the cap alone does not establish
+    # a descent. Require a sustained moving part with visible samples.
+    if (
+        scores[i] < 0.69
+        or np.sum((seen[i] > 1) & turning) < 6
+        or response[i, turning].mean() < 0.23
+        or np.mean(response[i, ~turning] > 0.5) < 0.73
+    ):
+        return
+    same, _ = evidence.line_values(views, times[i], x[i], np.full_like(phase, start))
+    if (response[i, turning] - same[turning]).mean() < 0.15:
+        return
+    return float(scores[i]), float(m.time + dt * pivot[i])
+
+
+def elevated_actions(views, paths, bars):
+    """Connect an isolated high post to an unclaimed action at the same span."""
+    used = [a for p in paths for a in p.air_path if not a.control]
+    free = defaultdict(list)
+    for b in bars:
+        if b.confidence > 0.79 and not any(
+            abs(a.time - b.time) < 0.025
+            and (a.lane, a.width) == (b.lane, b.width)
+            and abs(1 + a.height / 20 - b.level) < 0.32
+            for a in used
+        ):
+            free[b.lane, b.width].append(b)
+    choices = []
+    for p in paths:
+        m = p.points[-1] if p.points else p.head
+        if (
+            m.air != "S"
+            or p.air_path
+            or m.air_curve
+            or m.air_height is None
+            or m.stem_confidence < 0.75
+            or m.timeline
+            or m.exterior
+            or m.inferred_duration
+        ):
+            continue
+        for b in free[m.lane, m.width]:
+            if not 0.18 < b.time - m.time < 3 or abs(1 + m.air_height / 20 - b.level) < 1.45:
+                continue
+            fit = _level_change(views, m, b)
+            if fit:
+                choices.append((fit, p, m, b))
+    taken = set()
+    for (_, pivot), p, m, b in sorted(choices, key=lambda row: row[0], reverse=True):
+        if id(b) in taken or p.air_path:
+            continue
+        p.air_height = m.air_height
+        p.air_path = [
+            Action(pivot, m.lane, m.width, True, m.air_height),
+            Action(b.time, b.lane, b.width, False, round((b.level - 1) * 20)),
+        ]
+        taken.add(id(b))

@@ -249,3 +249,67 @@ def test_vertical_airslide_tracks_a_hidden_dip_and_rejects_continuing_strokes(mo
     assert all(p.control for p in rail.air_path) and max(p.height for p in rail.air_path) >= 115
     assert rail.air_path[-1] == Action(1, 0, 4, True, 0)
     assert claimed.air_path == [action]
+
+
+def test_repeated_edge_climbs_fit_the_visible_part_but_preserve_the_next_judged_action():
+    from hephaestus import rails
+    from hephaestus.volume import _geometry
+
+    g = Field(640, 3.87, 0.0675, 666, 0.193, 0, 70)
+    times = np.arange(90) / 30
+    signal = np.zeros((len(times), 192, 256), "i1")
+    view = airview.Views(g, times, signal, np.empty((0, 6)))
+    heads = [
+        Marker(0.6 + j / 4, x, 4, "ex", 1, "S", 1, air_height=100, stem_confidence=0.92)
+        for j, x in enumerate([0, 12, 0, 12, 0])
+    ]
+    paths = [PathNote(m, "ex", []) for m in heads]
+    end = Action(2.1, 0, 4, False)
+    paths[-1].air_path = [end]
+    rails.alternating_climbs(view, paths)
+    assert not any(p.air_path for p in paths[:-1])
+    # Forward project rays to a level above the highest sampled camera row.
+    u = np.linspace(0.01, 0.45, 1200)
+    for m in heads[:-1]:
+        q = (m.time + u / 4 - times[:, None]) / g.seconds
+        y, pitch = _geometry(g, q, 4 + 19 * u)
+        x = g.cx + pitch * (6 + 1.5 * u) * (1 if m.lane else -1)
+        rows = np.rint((y - 120) / 3).astype(int)
+        columns = np.rint((x - 129.5) / 4).astype(int)
+        frames, steps = np.where(
+            (q > 0) & (q < 2.1) & (rows >= 0) & (rows < 192) & (columns > 2) & (columns < 253)
+        )
+        for dx in [-2, -1, 0, 1, 2]:
+            signal[frames, rows[frames, steps], columns[frames, steps] + dx] = 107
+    rails.alternating_climbs(view, paths)
+    assert paths[-1].air_path == [end]
+    for p in paths[:-1]:
+        assert p.inferred_rail and p.air_height == 80
+        assert p.air_path == [Action(p.head.time + 0.25, 15 if p.head.lane else 0, 1, True, 460)]
+
+
+def test_drop_to_an_unclaimed_bar_keeps_the_initial_high_plateau():
+    from hephaestus.volume import _geometry
+
+    g = Field(640, 3.87, 0.0675, 666, 0.193, 0, 70)
+    times = np.arange(60) / 30
+    signal = np.zeros((len(times), 192, 256), "i1")
+    view = airview.Views(g, times, signal, np.empty((0, 6)))
+    m = Marker(0.45, 0, 4, "ex", 1, "S", 1, air_height=160, stem_confidence=0.97)
+    path = PathNote(m, "ex", [])
+    bar = ElevatedBar(1.45, 0, 4, 5, 0.97)
+    returns.elevated_actions(view, [path], [bar])
+    assert not path.air_path
+    u = np.linspace(0, 1, 3800)
+    q = (m.time + u - times[:, None]) / g.seconds
+    y, pitch = _geometry(g, q, 8 - 4 * np.maximum(0, (u - 0.72) / 0.28))
+    j = np.rint((y - 120) / 3).astype(int)
+    i = np.rint((g.cx - pitch * 6 - 129.5) / 4).astype(int)
+    frame, step = np.where((q > 0) & (q < 2.2) & (j >= 0) & (j < 192) & (i >= 0) & (i < 256))
+    signal[frame, j[frame, step], i[frame, step]] = 115
+    returns.elevated_actions(view, [path], [bar])
+    assert path.air_height == 160
+    plateau, action = path.air_path
+    assert plateau.control and plateau.height == 160
+    assert plateau.time == pytest.approx(1.17, abs=0.024)
+    assert action == Action(1.45, 0, 4, False, 80)

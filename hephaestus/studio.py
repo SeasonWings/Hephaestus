@@ -516,11 +516,19 @@ class Studio(QMainWindow):
     def timing_change(self, *_):
         if self.project:
             timing = self.project.timing
-            if timing.tempo and self.bpm.value() != timing.bpm:
-                self.local_tempo.setChecked(False)
-            timing.bpm = self.bpm.value()
-            timing.lag = self.lag.value() / 1000
-            timing.downbeat = self.beat.value()
+            # The numeric widgets display fewer decimals than the measured
+            # clock. Never round an unrelated field when changing one value.
+            source = self.sender()
+            if source is self.bpm:
+                if timing.tempo:
+                    self.local_tempo.setChecked(False)
+                    end = timing.tempo[-1][0]
+                    timing.tempo = (*timing.tempo[:-1], (end, self.bpm.value()))
+                timing.bpm = self.bpm.value()
+            elif source is self.lag:
+                timing.lag = self.lag.value() / 1000
+            elif source is self.beat:
+                timing.downbeat = self.beat.value()
             self.track.update()
             self.mark_dirty()
 

@@ -2,11 +2,12 @@
 
 from collections import defaultdict
 from dataclasses import replace
+from itertools import pairwise
 
 import cv2
 import numpy as np
 from scipy.ndimage import gaussian_filter1d, median_filter, uniform_filter1d
-from scipy.optimize import linear_sum_assignment
+from scipy.optimize import least_squares, linear_sum_assignment
 
 from . import counter
 from . import volume as evidence
@@ -601,3 +602,124 @@ def climbing_forks(views, markers, bpm):
             q.air_confidence = 0.62
         markers.extend(split_center(center, max(q.hold_stack for q in markers) + 1))
         markers.sort(key=lambda m: (m.time, m.lane))
+
+
+def _slant(field, stamps, rows, m, duration, width, z0, z1):
+    # Invert the green-line projection at a known image row. This keeps
+    # a steep ascent measurable after its far end has left the camera.
+    v = field.base / field.slope
+    depth = field.judge_y + v
+    y = rows + v - 0.15
+    delay = (m.time - stamps) / field.seconds
+    h0 = z0 - 1
+    dz = z1 - z0
+    den = 1 + 0.9888 * delay - 0.01 * h0
+    slope = 0.9888 * duration / field.seconds - 0.01 * dz
+    u = (depth - 50.1 * h0 - y * den) / (y * slope + 50.1 * dz)
+    q = delay + u * duration / field.seconds
+    pitch = field.slope * depth / np.maximum(0.58, 1 + 0.9943 * q - 0.00858 * (h0 + u * dz))
+    x = _center(m) - 8
+    edge = (8 - width / 2) if m.lane else width / 2 - 8
+    return u, field.cx + pitch * (x + u * (edge - x)), q
+
+
+def _side_samples(v, m, dt):
+    # Use an approximate high ray to find the stripe. The fit uses
+    # actual subpixel centroids, rather than the coarse height estimate.
+    idx = np.flatnonzero((v.times > m.time - 0.36) & (v.times < m.time + 0.092))
+    ii, y = np.meshgrid(idx, np.arange(5, 125, 2), indexing="ij")
+    u, x, q = _slant(v.field, v.times[ii], y * 3 + 120, m, dt, 1, 5, 24)
+    mask = (q > -0.1) & (u > 0.013) & (u < 0.37) & (x > 155) & (x < 1124)
+    ii, y, x = ii[mask], y[mask], x[mask]
+    cols = np.rint((x - 129.5) / 4).astype(int)[:, None] + np.arange(-6, 7)
+    green = np.maximum(0, v.signal[ii[:, None], y[:, None], cols].astype("f") - 12)
+    count = (green > 0).sum(1)
+    ok = (count >= 2) & (count <= 8) & (green.max(1) > 40) & (green[:, 0] == 0) & (green[:, -1] == 0)
+    center = (green * (cols * 4 + 129.5)).sum(1) / np.maximum(1, green.sum(1))
+    ok &= abs(center - x) < 16
+    if ok.sum() < 44 or np.unique(ii[ok]).size < 4 or np.ptp(y[ok]) < 41:
+        return
+    return v.times[ii[ok]], y[ok] * 3 + 120, center[ok]
+
+
+def _shared_climb(v, heads, dt):
+    samples = [_side_samples(v, m, dt) for m in heads]
+    if any(sample is None for sample in samples):
+        return
+
+    def residual(values):
+        errors = []
+        for m, (t, y, observed) in zip(heads, samples, strict=True):
+            _, x, _ = _slant(v.field, t, y, m, dt, *values)
+            errors.append(x - observed)
+        return np.concatenate(errors)
+
+    # The starts may be misclassified several levels too high because
+    # the rail is already rising in the first usable sample.
+    fitted = least_squares(
+        residual, [1.0, 5.0, 24.0], bounds=([0.25, 2, 12], [6, 8, 48]), loss="soft_l1", f_scale=1.1
+    )
+    if not fitted.success:
+        return
+    size, start, end = fitted.x
+    width = round(size)
+    z0 = round(start * 2) / 2
+    z1 = round(end)
+    if not 1 <= width < min(m.width for m in heads) or abs(size - width) > 0.32 or abs(z0 - start) > 0.20:
+        return
+    if z1 < 14 or z1 > 44:
+        return
+    for m, (t, y, obs) in zip(heads, samples, strict=True):
+        _, x, _ = _slant(v.field, t, y, m, dt, width, z0, z1)
+        if np.median(abs(x - obs)) > 1.55 or np.mean(abs(x - obs) < 3.2) < 0.8:
+            return
+    return width, round((z0 - 1) * 20), (z1 - 1) * 20
+
+
+def alternating_climbs(view, paths):
+    """Infer alternating rises ending at the next beat in a measured phrase."""
+    rows = sorted(
+        (
+            p
+            for p in paths
+            if not p.points
+            and p.head.air == "S"
+            and not p.head.exterior
+            and not p.head.inferred_duration
+            and not p.head.air_curve
+            and not p.head.timeline
+            and p.head.width >= 2
+            and p.head.lane in (0, 16 - p.head.width)
+        ),
+        key=lambda p: p.head.time,
+    )
+    run = []
+    for left, right in pairwise(rows):
+        a, b = left.head, right.head
+        delta = b.time - a.time
+        if (
+            left.air_path
+            or a.stem_confidence < 0.77
+            or not 0.12 < delta < 0.62
+            or bool(a.lane) == bool(b.lane)
+        ):
+            run = []
+            continue
+        if run and abs(delta - run[0][1]) > 0.006:
+            run = []
+        run.append((left, delta))
+        if len(run) < 3:
+            continue
+        # Wait until the last exposure in this phrase.
+        if not right.air_path or not any(not p.control for p in right.air_path):
+            continue
+        step = float(np.mean([dt for _, dt in run]))
+        fit = _shared_climb(view, [p.head for p, _ in run], step)
+        if fit:
+            width, start, stop = fit
+            for p, _ in run:
+                m = p.head
+                p.air_height = start
+                p.air_path = [Action(m.time + step, 16 - width if m.lane else 0, width, True, stop)]
+                p.inferred_rail = True
+        run = []

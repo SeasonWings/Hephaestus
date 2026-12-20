@@ -106,3 +106,27 @@ def test_outer_lane_clicks_and_edits_use_the_same_coordinate_system():
         assert events == [("select", 0), ("add", -16), ("add", 31)]
     finally:
         track.close()
+
+
+def test_editing_bpm_keeps_sub_tick_phase_and_manual_tempo_choice():
+    app = QApplication.instance() or QApplication(["test", "-platform", "offscreen"])
+    window = Studio()
+    timing = Timing(123, 1.231456, 0.037125, 32, 0.78, 1, tempo=((1920, 125), (5760, 123)))
+    window.bpm.setValue(timing.bpm)
+    window.lag.setValue(timing.lag * 1000)
+    window.beat.setValue(timing.downbeat)
+    window.local_tempo.setChecked(True)
+    window.project = SimpleNamespace(timing=timing)
+    before = timing.tick(5)
+    try:
+        window.bpm.setValue(120)
+        assert timing.bpm == 120 and not timing.use_tempo and timing.tempo[-1] == (5760, 120)
+        window.bpm.setValue(123)
+        window.local_tempo.setChecked(True)
+        assert timing.tick(5) == before and timing.use_tempo
+        window.lag.setValue(1.25)
+        assert timing.lag == 0.00125 and timing.downbeat == 1.231456
+    finally:
+        window.dirty = False
+        window.close()
+        app.processEvents()

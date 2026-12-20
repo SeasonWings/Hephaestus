@@ -24,6 +24,7 @@ from . import (
     continuity,
     crossings,
     crush,
+    crush_depth,
     crush_runs,
     decoration,
     drift,
@@ -31,6 +32,7 @@ from . import (
     hud,
     lettering,
     media,
+    mirrors,
     multiplicity,
     ornaments,
     outfield,
@@ -204,7 +206,9 @@ def assemble(
             strands.under_caps(high, views, notes, orphan, actions, seconds / BASE_SECONDS, bpm)
             crossings.recover(strip, high, views, notes, markers, bars, timing, sample)
             returns.edge_landings(views, high, notes, seconds / BASE_SECONDS)
+            returns.elevated_actions(views, notes, bars)
             returns.vertical_landings(views, notes)
+            rails.alternating_climbs(views, notes)
         actions = [q for p in notes for q in p.air_path if not q.control]
 
         def observed(bar):
@@ -764,11 +768,14 @@ def analyze(path, progress=lambda *_: None, bpm=None, downbeat=None, lag=None):
         result.scrolls, result.crushes = cascades.recover(
             path, views, markers, timing, result.scrolls, result.crushes, camera.crush_faces
         )
+        speed.accelerated_sweep(result)
         stops.recover(result, motion)
         drift.recover(result)
         slow_sections.recover(result, auto=bpm is None and downbeat is None and lag is None)
         repeats.patterned_crossings(strip, markers, views)
         multiplicity.edge_fans(strip, markers, views, bars)
+        mirrors.recover(strip, high, markers, timing)
+        crush_depth.recover(result, camera)
     return result
 
 

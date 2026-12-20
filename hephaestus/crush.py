@@ -34,24 +34,44 @@ class Box:
 _KERNEL = np.ones((3, 6), np.uint8)
 
 
-def _stack_faces(t, frame):
+def _stack_faces(t, frame, *, translucent=False):
     """Rejoin wide faces interrupted by foreground stems and bright seams."""
     area = frame[115:690]
     b, g, r = cv2.split(area)
-    mask = cv2.inRange(area, (122, 25, 50), (255, 142, 188))
-    for a, c, limit in [(b, r, 37), (r, g, 11), (b, g, 65)]:
+    if translucent:
+        # Upper layers can be tinted by the background. Use the weaker
+        # response only to fit a series, never as a new single key.
+        mask = cv2.inRange(area, (98, 8, 36), (255, 178, 224))
+        cv2.bitwise_and(mask, cv2.compare(cv2.subtract(r, b), 27, cv2.CMP_LT), dst=mask)
+        channels = [(r, g, 16), (b, g, 43)]
+        opening, closing = 6, 17
+    else:
+        mask = cv2.inRange(area, (122, 25, 50), (255, 142, 188))
+        channels = [(b, r, 37), (r, g, 11), (b, g, 65)]
+        opening, closing = 9, 28
+    for a, c, limit in channels:
         cv2.bitwise_and(mask, cv2.compare(cv2.subtract(a, c), limit, cv2.CMP_GT), dst=mask)
-    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((2, 9), "u1"))
-    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((1, 28), "u1"))
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((2, opening), "u1"))
+    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((1, closing), "u1"))
     _, _, bounds, centers = cv2.connectedComponentsWithStats(mask)
     for (x, y, w, h, n), (_, cy) in zip(bounds[1:], centers[1:]):
-        if w < 24 or not 3 <= h <= 65 or w / h > 98 or n < w * h * 0.38 or y < 6:
+        if n < w * h * 0.38 or y < 6:
+            continue
+        if translucent:
+            if w < 12 or not 3 <= h <= 58 or not 0.9 <= w / h <= 99:
+                continue
+        elif w < 24 or not 3 <= h <= 65 or w / h > 98:
             continue
         if x + w < 389 and y < 220:
             continue
         cols = np.arange(x + w * 0.15, x + w * 0.85, max(1, w / 14)).astype(int)
         if g[y - 6 : y + 3, cols].max(0).mean() >= 105:
             yield t, x + w * 0.5 - 2, round(cy) + 114, w, h
+
+
+def translucent_faces(t, frame):
+    row = list(_stack_faces(t, frame, translucent=True))
+    return row if len(row) > 1 else ()
 
 
 def faces(t, frame, stacks=None):

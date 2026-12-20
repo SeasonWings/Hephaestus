@@ -8,10 +8,10 @@ import cv2
 import numpy as np
 from scipy.signal import find_peaks
 
-from . import counter
+from . import counter, volume
 from .edges import Marker
 from .media import picture
-from .paths import _center
+from .paths import _center, fixed_groups
 from .projection import COL, HZ
 
 
@@ -379,3 +379,218 @@ def rapid_scroll(path, source, field, strip, markers, views, scrolls):
     if len(changes) != len(scrolls):
         markers.sort(key=lambda m: (m.time, m.lane))
     return tuple(changes)
+
+
+def _fast_cap(t, f, approx):
+    # At extreme speed a blue end cap can cross the whole camera in
+    # two frames. Measure its depth directly before fitting the release.
+    keep = np.flatnonzero(abs(t - approx) < 0.36)
+    if len(keep) < 2:
+        return
+    b, g, r = np.moveaxis(f[keep].astype("f"), 3, 0)
+    strength = np.maximum(0, np.minimum(b - r, b - g) - 37)
+    value = strength.mean(2)
+    peak = value.max(1)
+    ids = np.flatnonzero(peak > 24)
+    if len(ids) < 2 or np.any(np.diff(ids) != 1):
+        return
+    row = peak[ids, None] * 0.62
+    weight = value[ids] * (value[ids] > row)
+    y = (weight @ np.arange(weight.shape[1])) / weight.sum(1)
+    if np.any(np.diff(y) > -3) or np.ptp(y) < 70:
+        return
+    stamps = t[keep[ids]]
+    period = np.median(np.diff(t))
+    if not 0.003 < period < 0.078:
+        return
+    cadence = round(1 / period)
+    clock = np.rint((stamps - stamps[0]) * cadence) / cadence
+    if np.any(np.diff(clock) <= 0):
+        return
+    speed = -np.polyfit(clock, y, 1)[0] / HZ
+    speed = round(float(speed) * 2) / 2
+    if not 3 <= speed <= 18:
+        return
+    contact = stamps + y / (HZ * speed)
+    if np.ptp(contact) > 0.003:
+        return
+    face = strength[ids, np.rint(y).astype(int)]
+    columns = face.reshape(len(face), 16, 8)[:, :, 1:7].mean((0, 2))
+    if (columns > 28).sum() < 15:
+        return
+    return float(np.mean(contact)), speed
+
+
+def _shade(frames, phase, m):
+    # Equal ground surfaces are dimmer beneath the AIR cover. Compare
+    # mirrored samples to locate its edge, independent of the green center.
+    light = frames.mean((1, 3))
+    if m.lane:
+        light = light[:, ::-1]
+    x = (np.arange(64) + 0.5) / 8
+    left, right = light[:, 63::-1], light[:, 64:]
+    mask = (right > 40) & (left > 28) & (x > 0.18) & (phase[:, None] > 0.13) & (phase[:, None] < 0.9)
+    if mask.sum() < len(frames) * 8:
+        return
+    shadow = np.clip((right - left) / (1 + right), 0, 0.245)
+    errors = []
+    for width in range(2, 17, 2):
+        half = (m.width + (width - m.width) * phase) / 3
+        edge = (m.width / 2 - 8) * (1 - phase) + half
+        expected = 0.245 * (x > abs(edge[:, None]))
+        errors.append(np.mean(abs(shadow - expected)[mask]))
+    idx = np.argsort(errors)
+    if errors[idx[0]] < 0.052 and errors[idx[1]] - errors[idx[0]] > 0.004:
+        return 2 * (int(idx[0]) + 1)
+
+
+def _sweep(t, frames, a, stop, speed, heads):
+    duration = stop - a.time
+    if not 1.2 < duration < 6.8:
+        return
+    rows = np.arange(25, min(160, frames.shape[1]), 2)
+    if len(rows) < 32:
+        return
+    mid = frames[:, rows].astype("f")
+    phase = (t[:, None] - a.time + rows / (HZ * speed)) / duration
+    use = (phase > 0.12) & (phase < 0.9)
+    if use.sum() < 20 * len(rows):
+        return
+    x = (np.arange(128) + 0.5) / 8
+    light = mid[:, :, :, 1] - 0.33 * mid[:, :, :, 2]
+    for m in heads:
+        sign = 1 if m.lane >= 8 else -1
+        start = abs(m.lane + m.width / 2 - 8)
+        prediction = start + (4 - start) * phase
+        wing = np.where(sign * (x - 8) > 0.8, light, 0)
+        centers = sign * (x[wing.argmax(2)] - 8)
+        if np.mean((abs(centers[use] - prediction[use]) < 0.2) & (wing.max(2)[use] > 140)) < 0.86:
+            return
+    # The ground HOLD becomes visible in the last part of the sweep.
+    tone = mid[:, :, :, 2] - mid[:, :, :, 0]
+    late = tone[(phase > 0.80) & (phase < 0.95)]
+    if len(late) < 16:
+        return
+    band = np.median(late, 0).reshape(16, 8).mean(1)
+    begin = heads[0].lane
+    if not 1 <= begin <= 6 or np.mean(band[begin + 1 : 15 - begin]) < 14 or np.mean(band[:begin]) > -20:
+        return
+    return _shade(mid, phase.mean(1), a)
+
+
+def _green(view, a, stop, speed):
+    which = (view.times > a.time) & (view.times < stop)
+    # Re-time the camera in distance units for the green plane.
+    moving = view._replace(times=(view.times[which] - a.time) * speed, signal=view.signal[which])
+    if len(moving.times) < 20:
+        return False
+    target = np.array([[(stop - a.time) * speed, 8, 5]])
+    score = volume.line_score(moving, 0, a.lane + a.width / 2, 5, target, count=320)[0]
+    return score[0] > 0.79 and score[1] > 0.86 and score[4] > 0.075
+
+
+def _sustains(view, hits, start, stop):
+    times = view.times
+    selected = (times >= start + 0.15) & (times <= stop - 0.04)
+    ticks = np.flatnonzero(selected & (np.diff(hits, prepend=hits[0]) > 0.5))
+    if len(ticks) < 6:
+        return False
+    groups = np.split(ticks, np.flatnonzero(np.diff(times[ticks]) > 0.071) + 1)
+    amounts = [hits[g[-1]] - hits[g[0] - 1] for g in groups]
+    tip = np.diff(np.interp([stop - 0.018, stop + 0.071], times, hits))[0]
+    return len(groups) >= 6 and np.mean(abs(np.array(amounts) - 4) < 0.25) > 0.73 and abs(tip - 3) < 0.25
+
+
+def accelerated_sweep(result):
+    """Revisit a wide closing chord when both SLIDE ends are uncertain."""
+    from . import stops
+    from .lettering import Scroll
+
+    view = result.views
+    markers = result.markers
+    groups = fixed_groups(markers)
+    for a in list(markers):
+        if (
+            a.kind not in ("ex", "tap")
+            or a.air != "S"
+            or a.air_height != 80
+            or a.air_curve
+            or a.timeline
+            or a.exterior
+            or a.inferred_duration
+            or a.lane not in (0, 16 - a.width)
+        ):
+            continue
+        chains = [
+            ms
+            for ms in groups.values()
+            if abs(ms[0].time - a.time) < 0.009
+            and ms[0].recovered_controls
+            and not ms[0].exterior
+            and not ms[0].timeline
+        ]
+        if len(chains) != 2 or any(
+            len(ms) != 2 or ms[-1].air or ms[-1].timeline or ms[-1].confidence > 0.70 for ms in chains
+        ):
+            continue
+        heads = sorted((ms[0] for ms in chains), key=lambda q: q.lane)
+        left, right = heads
+        if left.width != right.width or left.lane + left.width != 8 or right.lane != 8 or left.width >= 8:
+            continue
+        if a.width != left.lane:
+            continue
+        guess = chains[0][-1].time
+        if abs(guess - chains[1][-1].time) > 0.018 or not 1.5 < guess - a.time < 7:
+            continue
+        streams = {m.stream for m in heads}
+        if any(
+            m is not a and a.time - 0.015 <= m.time <= guess + 0.01 and m.stream not in streams
+            for m in markers
+        ):
+            continue
+        if any(q.start < guess + 0.2 and a.time < q.resume for q in result.scrolls):
+            continue
+        hits = counter.sequence(view)
+        if hits is None:
+            continue
+        raw = stops._frames(result.file, result.source, result.field, max(0, a.time - 0.35), guess + 0.32)
+        if not raw:
+            continue
+        t, frames = raw
+        found = _fast_cap(t, frames, guess)
+        if not found:
+            continue
+        stop, speed = found
+        if not _sustains(view, hits, a.time, stop) or not _green(view, a, stop, speed):
+            continue
+        width = _sweep(t, frames, a, stop, speed, heads)
+        if not width:
+            continue
+        # Verify the gold starts on the frame just before they accelerate.
+        idx = np.searchsorted(t, a.time - 0.005) - 1
+        if idx < 0:
+            continue
+        y = round((a.time - t[idx]) * HZ)
+        band = frames[idx, max(0, y - 4) : y + 4].astype("f")
+        if not len(band):
+            continue
+        b, g, r = np.moveaxis(band, 2, 0)
+        gold = (np.minimum(r, g) - b).reshape(len(band), 16, 8)[:, :, 2:6].mean(2).max(0)
+        if min(gold[left.lane : 8 + right.width]) < 80:
+            continue
+        group = len(result.scrolls) + 2
+        a.timeline = group
+        a.air_curve = ((stop - a.time, 8 - width // 2, width, 80, True),)
+        for ms in chains:
+            head, tail = ms
+            head.timeline = tail.timeline = group
+            head.kind = "exslide"
+            head.time = a.time
+            head.recovered_controls = ()
+            tail.time = stop
+            tail.lane = 0 if head.lane < 8 else 8
+            tail.width = 8
+        for time, kind in [(a.time, "exhold"), (stop, "h_end")]:
+            markers.append(Marker(time, left.lane, 2 * left.width, kind, 0.70, timeline=group))
+        markers.sort(key=lambda m: (m.time, m.lane))
+        result.scrolls += (Scroll(a.time, a.time, stop, 1.0, speed),)

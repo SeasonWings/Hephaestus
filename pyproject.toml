@@ -1,6 +1,6 @@
 [project]
 name = "hephaestus-chart"
-version = "0.5.2"
+version = "0.5.3"
 description = "Transcribe fixed-view rhythm chart recordings to Umiguri Chart v9"
 requires-python = ">=3.13,<3.14"
 dependencies = [

@@ -260,3 +260,78 @@ def test_edge_rays_converge_before_one_shared_air_action(monkeypatch):
     assert all((m.lane, m.width) == (12, 4) for m in ends)
     assert sorted(m.air for m in ends) == ["S", "UC", "UC", "UC"]
     assert [m.air_curve for m in ends if m.air_curve] == [((0.5, 12, 4, 80, False),)]
+
+
+def test_two_visible_exposures_measure_a_rapid_terminal_before_the_faded_strip_end():
+    from hephaestus import speed
+
+    stamps = np.arange(24) / 30
+    frames = np.zeros((len(stamps), 318, 128, 3), "u1")
+    frames[9, 246:255] = (220, 80, 36)
+    assert speed._fast_cap(stamps, frames, 0.46) is None
+    frames[10, 86:95] = (220, 80, 36)
+    end, rate = speed._fast_cap(stamps, frames, 0.46)
+    assert rate == 8 and end == pytest.approx(0.3 + 250 / 4800)
+
+
+def test_violet_votes_count_each_frame_once_and_recover_a_short_rising_stack():
+    from hephaestus import crush_depth
+    from hephaestus.airview import Views
+    from hephaestus.crush import Box
+    from hephaestus.projection import Field
+
+    g = Field(640, 3.87, 0.0675, 666, 0.193, 0, 70)
+    stamps = np.arange(90) / 30
+    view = Views(g, stamps, np.empty((0, 192, 256)), np.empty((0, 6)))
+    timing = Timing(150, 0, 0, 30, 1, 1)
+    horizon = g.base / g.slope
+    depth = g.judge_y + horizon
+    data = []
+    for t in stamps[21:31]:
+        for j in range(5):
+            x = 0
+            w = 6 - j
+            h = 2 + j
+            q = (
+                1
+                + (1 + j * 5 / (8 * timing.bpm) - t + 0.0033 + (h - 3) * 0.00021) / g.seconds
+                - 0.0077 * h
+            )
+            y = (depth - 49.3 * h) / q - horizon
+            pitch = g.slope * depth * (y + horizon + 4.3) / (depth - 49.3 * h)
+            data.append((t, g.cx + pitch * (x + w / 2 - 8), y, pitch * (w - 0.25), 8))
+    head = Box(1.0, 0, 6, 40)
+    detections = np.asarray(data)
+    same_frame = np.repeat(detections[-5:], 4, axis=0)
+    assert not crush_depth.detect(same_frame, [], [head], g, timing, view)
+    runs = crush_depth.detect(detections, [], [head], g, timing, view)
+    assert len(runs) == 1 and runs[0].steps == 4
+    assert (runs[0].height, runs[0].end_height, runs[0].end_width) == (40, 120, 2)
+    assert runs[0].end == pytest.approx(1 + 20 / (8 * timing.bpm))
+    assert crush_depth._covers(runs[0], head)
+    assert not crush_depth._covers(runs[0], replace(head, lane=8))
+
+
+def test_intersection_body_stays_narrow_between_two_wide_slide_lips():
+    from hephaestus import mirrors
+
+    a = Marker(0.3, 0, 5, "s_step", 1)
+    b = Marker(0.425, 2, 5, "s_step", 1)
+    f = np.zeros((390, 16 * COL, 3), "u1")
+    f[180:255, 2 * COL : 5 * COL] = (240, 213, 40)
+    nodes = mirrors._flats(f, [a, b], 0.004)
+    assert nodes[0] is a and nodes[-1] is b
+    assert [(m.lane, m.width, m.kind) for m in nodes[1:-1]] == [(2, 3, "control")] * 2
+    assert mirrors._flats(f, [a, replace(b, lane=9)], 0.004) is None
+
+
+def test_rapid_wall_ignores_a_later_row_of_separate_ascending_keys():
+    from hephaestus import crush_depth
+    from hephaestus.crush import Box
+
+    clock = Timing(180, 0, 0, 17, 1, 0)
+    times = np.arange(120) / 30
+    rises = 50 * (times > 1.28)
+    boxes = [Box(1, x, 4, 80) for x in (0, 12)]
+    assert len(list(crush_depth._walls(boxes, [], clock, times, rises))) == 2
+    assert not list(crush_depth._walls(boxes + [Box(1.04, 0, 4, 100)], [], clock, times, rises))
