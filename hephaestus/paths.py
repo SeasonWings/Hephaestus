@@ -9,8 +9,9 @@ import cv2
 import numpy as np
 from scipy.ndimage import maximum_filter1d, median_filter
 from scipy.optimize import linear_sum_assignment
+from scipy.special import expit
 
-from . import counter
+from . import counter, junctions
 from .edges import OVERLAP_ROWS, Marker
 from .projection import COL, HZ
 from .steps import staircases, stroke
@@ -28,6 +29,8 @@ class PathNote:
     air_height: int = 80
     inferred_rail: bool = False
     inferred_arrow: bool = False
+    stacked: bool = False
+    same_frame: bool = False
 
 
 def _center(m):
@@ -43,6 +46,8 @@ class _Trace:
     rows: np.ndarray
     centers: np.ndarray
     support: np.ndarray
+    evidence: float = -math.inf
+    adjustment: float = 0.0
 
 
 # Positions are eighths of a lane. Velocity is displacement in 10 ms.
@@ -250,7 +255,7 @@ def _separate_twins(strip, links):
             group[:] = pair
 
 
-def _connect_slides(strip, markers, ribbons=None):
+def _connect_slides(strip, markers, ribbons=None, *, rank=False):
     heads = [m for m in markers if m.kind in ("slide", "exslide", "s_step")]
     ends = [m for m in markers if m.kind in ("s_step", "s_end")]
     n, d = len(heads), len(ends)
@@ -273,8 +278,17 @@ def _connect_slides(strip, markers, ribbons=None):
         if m.kind != "s_step":
             cost[n:, j] = 0
     edges = {}
-    for trace in _all_routes(strip, heads, ends, ribbons):
-        if trace.cost >= 0.82:
+    routes = _all_routes(strip, heads, ends, ribbons)
+    if rank and ribbons is not None and len(ribbons):
+        routes = [path for path in routes if path.cost <= 1.10]
+        if routes:
+            _, observations = junctions.observations(routes, heads, ends, ribbons)
+            scores = junctions.scores(observations)
+            for path, value in zip(routes, scores):
+                path.evidence = float(value)
+                path.adjustment = 0.60 * (0.5 - expit(0.5 * value + 1))
+    for trace in routes:
+        if trace.cost >= 0.82 and trace.evidence < 0:
             continue
         i, j = sources[id(trace.source)], targets[id(trace.end)]
         edges[i, j] = trace
@@ -284,7 +298,7 @@ def _connect_slides(strip, markers, ribbons=None):
         # the rest of the sequence supplies independent evidence.
         source_weight = 0.36 if trace.source.kind == "s_step" else 0.41
         end_weight = 0.36 if trace.end.kind == "s_step" else 0.41
-        cost[i, j] = trace.cost - source_weight - end_weight
+        cost[i, j] = trace.cost - source_weight - end_weight + trace.adjustment
     matched = {}
     for i, j in zip(*linear_sum_assignment(cost)):
         if (i, j) in edges:
@@ -292,11 +306,22 @@ def _connect_slides(strip, markers, ribbons=None):
             links[id(trace.source)].append(trace)
             matched[id(trace.end)] = trace
     # A split or merge is possible only at a supported shared endpoint.
-    for tr in sorted(edges.values(), key=lambda a: a.cost):
-        if tr.cost > 0.77 or tr.end.kind != "s_end":
+    for tr in sorted(edges.values(), key=lambda a: a.cost + a.adjustment):
+        if (tr.cost > 0.77 and tr.evidence < 0) or tr.end.kind != "s_end":
             continue
         out = links[id(tr.source)]
         into = matched.get(id(tr.end))
+        # One visible head can feed a group of distinct terminal lips.
+        # Never duplicate an internal step sequence solely on a local score.
+        if (
+            tr.evidence > 2
+            and tr.source.kind.endswith("slide")
+            and (not into or not out)
+            and not any(edge is tr for edge in out)
+        ):
+            out.append(tr)
+            matched[id(tr.end)] = tr
+            continue
         if out and into is None:
             # Branching after a step also copies the entire prefix. Require
             # evidence at the original head before duplicating those judgements.
@@ -391,6 +416,10 @@ def _controls(strip, trace):
 
 
 def _pair_holds(strip, markers):
+    slide_ends = defaultdict(list)
+    for m in markers:
+        if m.kind == "s_end":
+            slide_ends[m.lane,m.width].append(m.time)
     groups = defaultdict(list)
     result = {}
     for m in reversed(markers):
@@ -404,7 +433,15 @@ def _pair_holds(strip, markers):
             groups[key].pop()
             rows = np.linspace(round(m.time * HZ) + 4, round(end.time * HZ) - 4, 25).astype(int)
             ribbon = strip[rows.clip(0, len(strip) - 1), int(_center(m) * COL)]
-            if m.hold_stack or np.mean(ribbon[:, 2] > 80) > 0.45:
+            # A SLIDE ending at this same cap can hide the orange body.
+            # Check both detected faces and require continuous color support.
+            covered = (
+                min(m.confidence,end.confidence)>0.9
+                and any(abs(t-end.time)<0.009 for t in slide_ends[m.lane,m.width])
+                and np.mean(ribbon[:,0]>87)>0.48
+                and np.mean(ribbon.max(1)>70)>0.85
+            )
+            if m.hold_stack or np.mean(ribbon[:, 2] > 80) > 0.45 or covered:
                 result[id(m)] = end
     return result
 
@@ -594,15 +631,14 @@ def _join_covered_approaches(strip, notes):
     notes.sort(key=lambda p: (p.head.time, p.head.lane))
 
 
-def reconstruct(strip, markers, views=None, ribbons=None):
-    markers = sorted(markers, key=lambda m: (m.time, m.lane))
+def fixed_groups(markers):
     streams = defaultdict(list)
     for m in markers:
         if m.stream:
             streams[m.stream].append(m)
     # Manual edits may invalidate a previously measured chord. In that case
     # return its markers to normal matching instead of re-creating deleted keys.
-    fixed = {
+    return {
         idx: group
         for idx, group in streams.items()
         if group[0].kind in ("slide", "exslide")
@@ -610,6 +646,11 @@ def reconstruct(strip, markers, views=None, ribbons=None):
         and all(m.kind == "s_step" for m in group[1:-1])
         and all(b.time > a.time for a, b in pairwise(group))
     }
+
+
+def reconstruct(strip, markers, views=None, ribbons=None, *, rank=False):
+    markers = sorted(markers, key=lambda m: (m.time, m.lane))
+    fixed = fixed_groups(markers)
     jumps = staircases(strip, markers)
     joint_ids = {id(m) for chain in jumps for m in chain}
     jumps = {id(chain[0]): chain for chain in jumps}
@@ -621,6 +662,7 @@ def reconstruct(strip, markers, views=None, ribbons=None):
             if not m.inferred_duration and m.stream not in fixed and id(m) not in joint_ids
         ],
         ribbons,
+        rank=rank,
     )
     covers = defaultdict(list)
     for m in markers:

@@ -7,6 +7,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import QWidget
 
+from .airview import PREVIEW_HZ
 from .decoration import PALETTE as TRACE_PALETTE
 from .projection import HZ
 
@@ -144,7 +145,7 @@ class Track(QWidget):
         self.selected = -1
         self.pps = 250.0
         self.layer = 0
-        self.left = 42
+        self.margin = 42
         self.hits = []
         self.paths = []
         self.owners = {}
@@ -155,14 +156,26 @@ class Track(QWidget):
         self.layer = mode
         self.update()
 
+    @property
+    def wide(self):
+        return self.layer in (3, 5, 6)
+
+    @property
+    def airborne(self):
+        return self.layer in (1, 6)
+
     def scene(self):
-        return self.height() * 0.38, (self.width() - self.left - 10) / 16
+        return self.height() * 0.38, (self.width() - self.margin - 10) / (48 if self.wide else 16)
+
+    @property
+    def left(self):
+        return self.margin + (16 * self.scene()[1] if self.wide else 0)
 
     def set_paths(self, events):
         # The review layer uses the exact ticks and widths that will be written.
         def point(m):
             return (
-                self.project.timing.time(m["tick"]),
+                self.project.timing.recording_time(m["tick"]),
                 m["lane"],
                 m["width"],
                 m.get("control", False),
@@ -187,7 +200,7 @@ class Track(QWidget):
             if event.get("air_path"):
                 if ids[-1] >= 0:
                     self.flights[ids[-1]] = event
-                curve = [ground[-1], *map(point, event["air_path"])]
+                curve = [(*ground[-1][:-1], event.get("air_height", 80)), *map(point, event["air_path"])]
                 color = "#ffc171" if event.get("inferred_parent") else "#69ffc9"
                 self.paths.append((curve, color, True, False, [ids[-1]]))
         self.update()
@@ -195,7 +208,8 @@ class Track(QWidget):
     def draw_paths(self, p, top, bottom, pitch):
         p.save()
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        if self.layer == 2 and getattr(self.project, "include_traces", False):
+        p.setClipRect(QRectF(self.margin, 0, self.width() - self.margin - 10, self.height()))
+        if self.layer in (2, 3) and getattr(self.project, "include_traces", False):
             for trace in self.project.traces:
                 if trace.points[-1][0] < top or trace.points[0][0] > bottom:
                     continue
@@ -209,7 +223,7 @@ class Track(QWidget):
                         QPointF(self.left + a[1] * pitch / 2, (a[0] - top) * self.pps),
                         QPointF(self.left + b[1] * pitch / 2, (b[0] - top) * self.pps),
                     )
-        if self.layer == 2 and getattr(self.project, "include_crush", False):
+        if self.layer in (2, 3) and getattr(self.project, "include_crush", False):
             for run in self.project.runs:
                 if run.end < top or run.time > bottom:
                     continue
@@ -237,7 +251,9 @@ class Track(QWidget):
         background = []
         for path in self.paths:
             points, _, air, _, ids = path
-            if points[0][0] <= bottom and points[-1][0] >= top and (self.layer != 1 or air):
+            if self.layer in (4, 5) and air:
+                continue
+            if points[0][0] <= bottom and points[-1][0] >= top and (not self.airborne or air):
                 if self.selected >= 0 and self.selected in ids:
                     foreground.append(path)
                 elif self.layer != 0:
@@ -245,6 +261,8 @@ class Track(QWidget):
         # A pile of translucent ribbons can completely cover the selection.
         for i, (points, color, air, hidden, _) in enumerate(background + foreground):
             focus = i >= len(background)
+            if self.layer >= 4:
+                color = "#ffb274"
             if focus:
                 color = "#fff39f"
             line = QColor(color)
@@ -258,7 +276,11 @@ class Track(QWidget):
                 ax, bx = self.left + a[1] * pitch, self.left + b[1] * pitch
                 ay, by = (a[0] - top) * self.pps, (b[0] - top) * self.pps
                 aw, bw = a[2] * pitch, b[2] * pitch
-                if not air:
+                if self.layer >= 4 or (self.layer == 3 and air and focus):
+                    p.setPen(QPen(line, 1.35 if focus else 1))
+                    p.drawLine(QPointF(ax, ay), QPointF(bx, by))
+                    p.drawLine(QPointF(ax + aw, ay), QPointF(bx + bw, by))
+                elif not air:
                     p.setPen(Qt.PenStyle.NoPen)
                     p.setBrush(fill)
                     p.drawPolygon(
@@ -271,7 +293,7 @@ class Track(QWidget):
                         QPen(
                             line,
                             3 if focus else 1.8,
-                            Qt.PenStyle.DashLine if self.layer == 1 else Qt.PenStyle.SolidLine,
+                            Qt.PenStyle.DashLine if self.airborne else Qt.PenStyle.SolidLine,
                         )
                     )
                     p.drawLine(QPointF(ax + aw / 2, ay), QPointF(bx + bw / 2, by))
@@ -304,35 +326,53 @@ class Track(QWidget):
         bottom = self.time + (self.height() - anchor) / self.pps
         x0 = self.left
         w = 16 * pitch
+        if self.wide:
+            p.fillRect(QRectF(self.margin, 0, 3 * w, self.height()), QColor("#1b1c2d"))
         p.fillRect(QRectF(x0, 0, w, self.height()), QColor("#070b11"))
-        strip = proj.air_strip if self.layer == 1 else proj.strip
-        if self.layer != 2 and strip is not None:
-            a, b = max(0, int(top * HZ)), min(len(strip), int(bottom * HZ) + 1)
-            if b > a:
-                data = np.ascontiguousarray(strip[a:b])
-                image = QImage(
-                    data.data, data.shape[1], len(data), data.strides[0], QImage.Format.Format_BGR888
-                )
+
+        def draw_strip(strip, origin, hz, x, width):
+            a = max(0, int((top - origin) * hz))
+            b = min(len(strip), int((bottom - origin) * hz) + 1)
+            if b <= a:
+                return
+            data = np.ascontiguousarray(strip[a:b])
+            image = QImage(
+                data.data, data.shape[1], len(data), data.strides[0], QImage.Format.Format_BGR888
+            )
+            y = (origin + a / hz - top) * self.pps
+            p.drawImage(QRectF(x, y, width, (b - a) * self.pps / hz), image)
+
+        if self.layer not in (2, 3):
+            strip = proj.air_strip if self.airborne else proj.strip
+            if strip is not None:
                 p.setOpacity(0.91 if self.layer else 0.65)
-                p.drawImage(QRectF(x0, (a / HZ - top) * self.pps, w, (b - a) * self.pps / HZ), image)
+                draw_strip(strip, 0, HZ, x0, w)
                 p.setOpacity(1.0)
+            if self.wide and proj.views and proj.views.wide:
+                for origin, pair in proj.views.wide.items():
+                    draw_strip(pair[int(self.airborne)], origin, PREVIEW_HZ, self.margin, 3 * w)
         p.setFont(QFont("Consolas", 8))
-        for i in range(17):
+        for i in range(-16, 33) if self.wide else range(17):
             p.setPen(QColor("#425167" if i % 4 == 0 else "#242d39"))
+            if self.wide and i in (0, 16):
+                p.setPen(QPen(QColor("#9d95e5"), 1.5))
             p.drawLine(QPointF(x0 + i * pitch, 0), QPointF(x0 + i * pitch, self.height()))
         timing = proj.timing
         step = 60 / timing.bpm
         first = int(np.floor((top - timing.downbeat) / step))
+        beat = round((timing.downbeat - timing.origin - timing.lag) * timing.bpm * 8)
         for i in range(first, first + int((bottom - top) / step) + 2):
-            t = timing.downbeat + i * step
+            t = timing.recording_time(beat + i * 480)
             y = (t - top) * self.pps
             p.setPen(QColor("#596a80" if i % 4 == 0 else "#253344"))
             p.drawLine(QPointF(x0, y), QPointF(x0 + w, y))
             if i % 4 == 0 or step * self.pps > 32:
                 p.setPen(QColor("#aab9ce" if i % 4 == 0 else "#748397"))
                 p.drawText(QPointF(2, y + 4), f"{t:.1f}")
-        if self.layer in (1, 2) or self.selected >= 0:
+        if self.layer or self.selected >= 0:
             self.draw_paths(p, top, bottom, pitch)
+        p.save()
+        p.setClipRect(QRectF(self.margin, 0, self.width() - self.margin - 10, self.height()))
         self.hits = []
         tags = []
         selected = None
@@ -342,13 +382,15 @@ class Track(QWidget):
             x = x0 + m.lane * pitch + 1
             y = (m.time - top) * self.pps
             rect = QRectF(x, y - 4, max(2, m.width * pitch - 2), 8)
+            if rect.right() <= self.margin or rect.left() >= self.width() - 10:
+                continue
             self.hits.append((i, rect))
             color = QColor(PALETTE[m.kind])
             p.setPen(Qt.PenStyle.NoPen)
-            if self.layer == 2:
+            if self.layer in (2, 3):
                 p.setBrush(color)
                 p.drawRoundedRect(rect, 2, 2)
-            elif self.layer == 0:
+            elif self.layer in (0, 4, 5):
                 p.setPen(QPen(color, 1.4))
                 p.setBrush(Qt.BrushStyle.NoBrush)
                 p.drawRoundedRect(rect, 2, 2)
@@ -372,6 +414,7 @@ class Track(QWidget):
             p.fillRect(box, QColor("#101c27"))
             p.setPen(QColor("#fa84cb" if text.startswith("D") else "#82ffce"))
             p.drawText(box, Qt.AlignmentFlag.AlignCenter, text)
+        p.restore()
         p.setPen(QPen(QColor("#ff985d"), 1.6))
         p.drawLine(QPointF(0, anchor), QPointF(self.width(), anchor))
         if selected is not None:
@@ -380,6 +423,8 @@ class Track(QWidget):
             p.drawRect(selected.adjusted(-1, -3, 1, 3))
 
     def select_at(self, point):
+        if not self.margin <= point.x() < self.width() - 10:
+            return False
         matches = [
             (abs(rect.center().y() - point.y()), i)
             for i, rect in self.hits
@@ -399,15 +444,16 @@ class Track(QWidget):
         if self.select_at(e.position()):
             return
         # A click seeks on the time ruler. Leave the grid fixed for double-clicks.
-        if e.position().x() < self.left:
+        if e.position().x() < self.margin:
             self.seek.emit(self.time + (e.position().y() - self.scene()[0]) / self.pps)
 
     def mouseDoubleClickEvent(self, e):
         if self.select_at(e.position()):
             return
         anchor, pitch = self.scene()
-        lane = int((e.position().x() - self.left) / pitch)
-        if 0 <= lane < 16:
+        lane = int(np.floor((e.position().x() - self.left) / pitch))
+        low, high = (-16, 32) if self.wide else (0, 16)
+        if low <= lane < high:
             self.add.emit(self.time + (e.position().y() - anchor) / self.pps, lane)
 
     def wheelEvent(self, e):

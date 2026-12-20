@@ -55,6 +55,7 @@ class Marker:
     recovered_controls: tuple[tuple[float, int, int], ...] | None = None
     hold_stack: int = 0
     timeline: int = 0
+    exterior: bool = False
 
 
 def _edges(strip, scale):
@@ -101,7 +102,7 @@ def sample(strip, y, lanes, right, scale):
     # Mirror the right endpoint so both boundaries share one classifier.
     xs = lanes[:, None] * COL + np.where(right[:, None], COL - 1 - PIXELS, PIXELS)
     ys = y[:, None] + np.rint(TIMES * scale).astype(int)
-    return strip[ys.clip(0, len(strip) - 1)[:, :, None], xs.clip(0, WIDTH - 1)[:, None, :]].reshape(
+    return strip[ys.clip(0, len(strip) - 1)[:, :, None], xs.clip(0, strip.shape[1] - 1)[:, None, :]].reshape(
         len(y), -1
     )
 
@@ -148,7 +149,8 @@ def proposals(strip, scale, score=None):
         nearer = np.abs(rows[nearest - 1] - y) < np.abs(rows[nearest] - y)
         nearest -= nearer.astype(int)
     valid = np.abs(rows[nearest] - y) <= round(5 * scale)
-    grid = np.zeros((len(rows), 16, 2, len(KINDS) - 1), np.float32)
+    count = score.shape[1]
+    grid = np.zeros((len(rows), count, 2, len(KINDS) - 1), np.float32)
     for start in range(0, len(y), 4096):
         ix = slice(start, start + 4096)
         for side in (0, 1):
@@ -156,15 +158,20 @@ def proposals(strip, scale, score=None):
             values = probabilities("edges", patch)[:, 1:]
             keep = valid[ix]
             np.maximum.at(grid, (nearest[ix][keep], lanes[ix][keep], side), values[keep])
-    left = grid[:, LEFT, 0]
-    right = grid[:, RIGHT, 1]
+    lo, hi = LEFT, RIGHT
+    if count != 16:
+        lo, hi = np.triu_indices(count)
+        keep = hi - lo < 16
+        lo, hi = lo[keep], hi[keep]
+    left = grid[:, lo, 0]
+    right = grid[:, hi, 1]
     # Markers with obscured or differently coloured edges need a second chance.
     same = (left * right).max(-1)
     any_pair = left.max(-1) * right.max(-1)
     i, j = np.nonzero((same > 0.028**2) | (any_pair > 0.048**2))
     if not len(i):
         return None
-    return rows[i], LEFT[j], RIGHT[j] + 1 - LEFT[j], left[i, j], right[i, j]
+    return rows[i], lo[j], hi[j] + 1 - lo[j], left[i, j], right[i, j]
 
 
 def _split_end(strip, marker, scale):

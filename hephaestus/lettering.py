@@ -29,6 +29,11 @@ class Scroll:
     slow: float
 
     def __post_init__(self):
+        # A measured speed-up can start abruptly, with no approach.
+        # Keep the original field names for existing analysis.json projects.
+        if (0 <= self.start == self.change < self.resume and self.approach == 1
+                and 1 < self.slow and np.isfinite([self.resume, self.slow]).all()):
+            return
         if not (
             0 <= self.start < self.change < self.resume
             and np.isfinite(self.resume)
@@ -37,6 +42,8 @@ class Scroll:
             raise ValueError("局部变速的区间或倍率无效。")
 
     def knots(self):
+        if self.start == self.change:
+            return [(self.change, self.slow), (self.resume, 1.0)]
         return [(self.start, self.approach), (self.change, self.slow), (self.resume, 1.0)]
 
 

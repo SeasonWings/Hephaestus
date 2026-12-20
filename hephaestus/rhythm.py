@@ -17,6 +17,34 @@ class Timing:
     bar_support: int
     fit_ratio: float
     audio_strength: float
+    snap_window: float = 0.0045  # legacy projects used the same grid everywhere
+
+    frame_shift: tuple[tuple[float, float, float, float], ...] = ()
+
+    def __post_init__(self):
+        windows = self.frame_shift or ()
+        if windows and isinstance(windows[0], (float, int)):
+            windows = (windows,)
+        previous = None
+        for t, span, before, after in windows:
+            if (
+                not np.isfinite([t, span, before, after]).all()
+                or span <= 0.04
+                or max(abs(before), abs(after)) > 0.02
+            ):
+                raise ValueError("录屏时间修正参数无效。")
+            if previous and (previous[0] > t or previous[1] != before):
+                raise ValueError("相邻录屏时间修正不连续。")
+            previous = t + span, after
+        self.frame_shift = tuple(map(tuple, windows))
+
+    def _offset(self, value, inverse):
+        for t, span, before, after in self.frame_shift:
+            if inverse:
+                t, span = t + before, span + after - before
+            if value <= t + span:
+                return before + (after - before) * max(0.0, (value - t) / span)
+        return self.frame_shift[-1][-1] if self.frame_shift else 0.0
 
     @property
     def origin(self):
@@ -26,9 +54,24 @@ class Timing:
         return beat - np.ceil(beat / period) * period
 
     def tick(self, visual_time):
+        """Map the observation in the source recording to a chart tick."""
+        visual_time += self._offset(visual_time, False)
         return (visual_time - self.lag - self.origin) * self.bpm * 8
 
+    def recording_time(self, tick):
+        """Invert the capture correction for the video and strip overlays."""
+        value = self.time(tick)
+        return value - self._offset(value, True)
+
+    def stamp(self, marker, *, measured=False):
+        raw = self.tick(marker.time)
+        # A rapid off-field fan can move many columns within a few ms.
+        if not self.snap_window or measured or getattr(marker, "exterior", False):
+            return round(raw)
+        return quantize(raw, self.bpm, self.snap_window)
+
     def time(self, tick):
+        """Absolute playback time of an exported UGC tick."""
         return self.origin + tick / (self.bpm * 8) + self.lag
 
 
@@ -124,6 +167,29 @@ def audio_lag(pcm, bpm, anchor):
     return round(float(lag), 5), round(float(strength), 4)
 
 
+def _key_phase(markers, bpm, anchor):
+    """Estimate the offset from the rendered bar texture to the fronts of keys."""
+    # Give one vote per time so that a wide chord or coincident fork cannot
+    # move the metronome. The 30-tick subdivision covers most moving sections.
+    times = np.unique(
+        [
+            m.time
+            for m in markers
+            if m.confidence > 0.71 and m.kind != "damage" and not m.inferred_duration and not m.exterior
+        ]
+    )
+    if len(times) < 48:
+        return None
+    ticks = (times - anchor) * bpm * 8
+    residual = (ticks - 30 * np.rint(ticks / 30)) / (bpm * 8)
+    phase = np.clip(np.median(residual), -0.0028, 0.0028)
+    keep = abs(residual - phase) < 0.00185
+    if keep.mean() < 0.34:
+        return None
+    # The color transition is slightly behind the geometric edge.
+    return float(np.mean(residual[keep])) - 0.00038
+
+
 def estimate(strip, pcm, markers, bpm=None, downbeat=None, lag=None):
     times, w = bar_candidates(strip)
     if markers:
@@ -139,14 +205,18 @@ def estimate(strip, pcm, markers, bpm=None, downbeat=None, lag=None):
     if markers:
         length = 240 / bpm
         anchor += round((markers[0].time - anchor) / length) * length
+    phase = _key_phase(markers, bpm, anchor) if markers and downbeat is None else None
+    if phase is not None:
+        anchor += phase
     computed, strength = audio_lag(pcm, bpm, anchor)
-    return Timing(bpm, round(anchor, 6), computed if lag is None else lag, n, ratio, strength)
+    snap = 0.00175 if phase is not None or downbeat is not None else 0.0
+    return Timing(bpm, round(anchor, 6), computed if lag is None else lag, n, ratio, strength, snap)
 
 
-def quantize(tick, bpm):
+def quantize(tick, bpm, window=0.0045):
     """Use musical subdivisions only if the fit is better than the observation jitter."""
     for grid in (480, 240, 160, 120, 96, 80, 60, 48, 40, 30, 20, 15):
         snapped = round(tick / grid) * grid
-        if abs(tick - snapped) <= min(grid * 0.32, bpm * 8 * 0.0045):
+        if abs(tick - snapped) <= min(grid * 0.32, bpm * 8 * window):
             return snapped
     return round(tick)

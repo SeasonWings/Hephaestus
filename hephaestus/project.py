@@ -2,6 +2,7 @@ import hashlib
 import json
 import math
 import os
+from collections import Counter
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
@@ -11,10 +12,16 @@ import numpy as np
 
 from . import (
     __version__,
+    accents,
     air,
+    airjoin,
     airpaths,
     airscroll,
+    background_rails,
     cadence,
+    chords,
+    continuity,
+    crossings,
     crush,
     crush_runs,
     decoration,
@@ -22,18 +29,32 @@ from . import (
     hud,
     lettering,
     media,
+    multiplicity,
+    ornaments,
+    outfield,
+    overlaps,
+    panels,
+    profiles,
     rails,
+    raised,
     rays,
+    repeats,
     returns,
     ribbon,
+    risers,
     silhouette,
+    speed,
+    steady,
+    strands,
+    sweeps,
     ugc,
     underlay,
 )
+from . import layers as stacks
 from .airview import CameraSamples, Views
 from .edges import BASE_SECONDS, Marker, detect
 from .paths import reconstruct
-from .projection import WIDTH, Field, calibrate, scan
+from .projection import HZ, WIDTH, Field, FrameMotion, calibrate, scan
 from .rhythm import Timing, estimate
 from .steps import (
     emerging,
@@ -94,20 +115,42 @@ def identify(strip, high, seconds, views=None, video=None, *, ribbons=None):
             ribbons = ribbon.observe(strip)
         ground, _ = reconstruct(strip, markers, views, ribbons)
         silhouette.recover(markers, ground, views, ribbons)
+        if high is not None:
+            steady.classify(strip, high, markers, seconds / BASE_SECONDS, bars, views)
     return markers, bars
 
 
-def assemble(strip, high, seconds, markers, views=None, bars=(), *, ribbons=None):
+def assemble(
+    strip,
+    high,
+    seconds,
+    markers,
+    views=None,
+    bars=(),
+    *,
+    ribbons=None,
+    ground_map=None,
+    air_map=None,
+    sample=None,
+    timing=None,
+    boxes=(),
+):
     """The offline evaluation and desktop export share the exact same solver."""
+    bpm = timing.bpm if timing else None
+    outer, markers = outfield.partition(markers)
     if views is not None and ribbons is None:
         ribbons = ribbon.observe(strip)
-    notes, orphan = reconstruct(strip, markers, views, ribbons)
+    notes, orphan = reconstruct(strip, markers, views, ribbons, rank=views is not None)
     if views is not None and any(p.kind.endswith("slide") for p in notes):
         ribbon.refine(notes, ribbons)
         ribbon.straighten(strip, notes)
         ribbon.expand_pairs(strip, notes)
         ribbon.restore_loops(notes, ribbons, views)
         ribbon.bridge_crossings(strip, notes)
+        if ground_map is None:
+            ground_map = profiles.infer(strip)
+        profiles.ground(ground_map, notes, strip, seconds / BASE_SECONDS)
+        continuity.stitch(ground_map, markers, notes, orphan)
     for p in notes:
         anchor = p.points[-1] if p.points else p.head
         if anchor.air == "S" and anchor.air_curve:
@@ -121,12 +164,34 @@ def assemble(strip, high, seconds, markers, views=None, bars=(), *, ribbons=None
         airpaths.recover_anchors(notes, orphan, bars)
         airpaths.short_actions(notes, bars)
     if high is not None:
-        unlinked = air.link(high, notes, seconds / BASE_SECONDS, strip)
+        actions = air.actions(high, seconds / BASE_SECONDS)
+        if views is not None and air_map is None:
+            air_map = profiles.infer(high, air=True)
+        tracking = profiles.air_signal(high, air_map) if air_map is not None else None
+        unlinked = air.link(high, notes, seconds / BASE_SECONDS, strip, bars=actions, tracking=tracking)
     if views is not None:
         airpaths.connect(views, notes, bars)
         airscroll.shared_tails(views, notes)
         if high is not None:
             rails.refine(views, high, notes)
+            steady.refine(high, notes, steady.with_observations(actions, bars))
+            profiles.airborne(air_map, notes, high, seconds / BASE_SECONDS)
+            chords.shared(high, notes, actions, seconds / BASE_SECONDS)
+            chords.nested(high, notes, actions, seconds / BASE_SECONDS)
+            chords.continue_bars(high, notes, actions, bars, seconds / BASE_SECONDS)
+            airjoin.pairs(high, notes, actions, seconds / BASE_SECONDS)
+            airjoin.converge(high, notes, seconds / BASE_SECONDS)
+            chords.elevated_crossings(views, notes)
+            sweeps.restore(high, notes, actions, seconds / BASE_SECONDS, sample, bpm)
+            airjoin.braid(high, notes, actions, seconds / BASE_SECONDS)
+            airjoin.shared_grid(high, notes, boxes, seconds / BASE_SECONDS)
+            airjoin.contact(high, notes, boxes, seconds / BASE_SECONDS)
+            airjoin.crossing(notes, markers)
+            strands.recover(high, notes, actions, bars, boxes, seconds / BASE_SECONDS)
+            # Shared rows can disprove a local claim on a passing strand.
+            airjoin.shared_arcs(high, notes, actions, seconds / BASE_SECONDS, sample)
+            strands.under_caps(high, views, notes, orphan, actions, seconds / BASE_SECONDS, bpm)
+            crossings.recover(strip, high, views, notes, markers, bars, timing, sample)
         actions = [q for p in notes for q in p.air_path if not q.control]
 
         def observed(bar):
@@ -134,8 +199,7 @@ def assemble(strip, high, seconds, markers, views=None, bars=(), *, ribbons=None
                 abs(a.time - bar.time) < 0.02
                 and (bar.lane, bar.width) == (a.lane, a.width)
                 and (
-                    not isinstance(bar, elevation.ElevatedBar)
-                    or abs(1 + a.height * 0.05 - bar.level) < 0.3
+                    not isinstance(bar, elevation.ElevatedBar) or abs(1 + a.height * 0.05 - bar.level) < 0.3
                 )
                 for a in actions
             )
@@ -144,14 +208,16 @@ def assemble(strip, high, seconds, markers, views=None, bars=(), *, ribbons=None
         unlinked.extend(
             b for b in bars if b.confidence > 0.90 and abs(b.level - 5.0) > 0.25 and not observed(b)
         )
+    if outer:
+        outfield.rebuild(outer, notes, orphan)
+    if views is not None:
+        stacks.restore(strip, notes, views, markers, orphan)
     # Edits apply to this path alone. Two AIRs may share an observation.
     for path in notes:
         m = path.points[-1] if path.points else path.head
         if m.air == "S" and m.height_edits and path.air_path:
             path.air_height = m.height_edits.get("start", path.air_height)
-            path.air_path = [
-                replace(a, height=m.height_edits.get(a.key, a.height)) for a in path.air_path
-            ]
+            path.air_path = [replace(a, height=m.height_edits.get(a.key, a.height)) for a in path.air_path]
     return notes, orphan, unlinked
 
 
@@ -182,10 +248,23 @@ class Project:
     include_crush: bool = True
     scrolls: tuple[lettering.Scroll, ...] = ()
     ribbons: np.ndarray | None = None
+    ground_map: np.ndarray | None = None
+    air_map: np.ndarray | None = None
+    rail_windows: dict | None = None
 
     @property
     def crush_count(self):
         return len(self.crushes) + sum(r.steps + 1 for r in self.runs)
+
+    def _sample_rail(self, start, end):
+        # Cache only the requested seconds for later edits and preview.
+        if self.rail_windows is None:
+            self.rail_windows = {}
+        low, high = int(start), math.ceil(end)
+        if (low, high) not in self.rail_windows:
+            _, _, band = outfield.unfold(self.file, self.source, self.field, low, high)
+            self.rail_windows[low, high] = band[:, WIDTH : 2 * WIDTH].copy()
+        return self.rail_windows[low, high], low
 
     def build(self):
         issues = []
@@ -193,7 +272,21 @@ class Project:
             issues.append(
                 {
                     "time": change.change,
-                    "reason": f"从图案位移推测了局部滚速 {change.slow:.3f} 倍，请核对装饰线和升空轨迹",
+                    "reason": f"根据画面位移估计局部滚速为 {change.slow:.3f} 倍，请核对变速区间和轨迹",
+                }
+            )
+        if self.metadata.get("realigned_frames"):
+            issues.append(
+                {
+                    "time": self.metadata["realignment_start"],
+                    "reason": f"已校正 {self.metadata['realigned_frames']} 帧周期性位移，请复核高速折返和音画同步",
+                }
+            )
+        if self.timing.frame_shift:
+            issues.append(
+                {
+                    "time": self.timing.frame_shift[0][0],
+                    "reason": f"检测到 {len(self.timing.frame_shift)} 处画面时间偏移，已分段修正，请核对同步",
                 }
             )
         previous_crush = -math.inf
@@ -212,6 +305,10 @@ class Project:
             previous_crush = box.time
         if self.views is not None and self.ribbons is None:
             self.ribbons = ribbon.observe(self.strip)
+        if self.views is not None and self.ground_map is None:
+            self.ground_map = profiles.infer(self.strip)
+        if self.views is not None and self.air_strip is not None and self.air_map is None:
+            self.air_map = profiles.infer(self.air_strip, air=True)
         notes, orphan, unlinked = assemble(
             self.strip,
             self.air_strip,
@@ -220,6 +317,11 @@ class Project:
             self.views,
             self.elevated_bars,
             ribbons=self.ribbons,
+            ground_map=self.ground_map,
+            air_map=self.air_map,
+            sample=self._sample_rail,
+            timing=self.timing,
+            boxes=self.crushes,
         )
         for bar in unlinked:
             hint = (
@@ -232,9 +334,19 @@ class Project:
             issues.append({"time": m.time, "reason": "未匹配的长条节点，未导出"})
         last_estimated = -math.inf
         last_chord = None
+        expanded = Counter(p.head.time for p in notes if p.head.exterior and (p.points or p.air_path))
         for path in notes:
             anchor = path.points[-1] if path.points else path.head
-            if path.head.recovered_controls is not None:
+            if path.head.exterior and (path.points or path.air_path):
+                count = expanded.pop(path.head.time, 0)
+                if count:
+                    issues.append(
+                        {
+                            "time": path.head.time,
+                            "reason": f"扩展视野识别出 {count} 条轨迹，请在越界视图检查分支、宽度与起落点",
+                        }
+                    )
+            elif path.head.recovered_controls is not None:
                 issues.append(
                     {
                         "time": path.head.time,
@@ -253,13 +365,12 @@ class Project:
                     {"time": anchor.time, "reason": "两条 SLIDE 汇合处检测到左右双 AIR，请核对方向"}
                 )
             if anchor.height_edits and (
-                not path.air_path
-                or anchor.height_edits.keys() - {"start", *(a.key for a in path.air_path)}
+                not path.air_path or anchor.height_edits.keys() - {"start", *(a.key for a in path.air_path)}
             ):
                 issues.append(
                     {"time": anchor.time, "reason": "高度修正所对应的 AIR 节点已变化，请重新检查"}
                 )
-            if len(anchor.air_curve) > 1:
+            if len(anchor.air_curve) > 1 and not anchor.exterior:
                 issues.append(
                     {
                         "time": anchor.time,
@@ -277,7 +388,12 @@ class Project:
                         "reason": "从底色和横向边缘补全了重叠 HOLD，请检查层数和尾点",
                     }
                 )
-            if (path.head.stream or path.shared_steps) and path.head.time != last_chord:
+            if (
+                (path.head.stream or path.shared_steps)
+                and not path.head.exterior
+                and path.kind.endswith("slide")
+                and path.head.time != last_chord
+            ):
                 issues.append(
                     {
                         "time": path.head.time,
@@ -292,20 +408,31 @@ class Project:
                         "reason": "SLIDE 尾点被遮挡，暂以最后一个可见中间键收尾",
                     }
                 )
-            if path.points and path.points[-1].inferred_duration:
+            if path.same_frame or (path.points and path.points[-1].inferred_duration):
                 if path.head.time - last_estimated > 1.5:
                     issues.append(
                         {
                             "time": path.head.time,
-                            "reason": "宽键下方有独立 AIR，本段极短 SLIDE 的持续时间为估计值",
+                            "reason": (
+                                "起点和尾点出现在同一帧，短键时长及未显现的 AIR 末端需复核"
+                                if path.head.exterior or path.same_frame
+                                else "宽键下方有独立 AIR，本段极短 SLIDE 的持续时间为估计值"
+                            ),
                         }
                     )
                 last_estimated = path.head.time
+            if path.stacked:
+                issues.append(
+                    {
+                        "time": path.head.time,
+                        "reason": "根据连续判定计数和画面轨迹推断了重叠层，请检查分支及归属",
+                    }
+                )
             if path.inferred_parent:
                 issues.append(
                     {
-                        "time": path.points[-1].time,
-                        "reason": "多条 AIR 轨迹从同一尾点分开，已推测重合地面长键，请核对",
+                        "time": anchor.time,
+                        "reason": "多条 AIR 轨迹从同一位置分开，已推测重合地面键，请核对",
                     }
                 )
             if path.head.kind != path.kind:
@@ -314,9 +441,7 @@ class Project:
                 if m.kind == "control":
                     continue
                 if m.air and path.points and m is not path.points[-1]:
-                    issues.append(
-                        {"time": m.time, "reason": "AIR 需要关联长条尾，起点或中途的 AIR 未写入"}
-                    )
+                    issues.append({"time": m.time, "reason": "AIR 需要关联长条尾，起点或中途的 AIR 未写入"})
                 if m.confidence < 0.76:
                     issues.append({"time": m.time, "reason": "键型或列宽置信度偏低"})
                 if 0 < m.air_confidence < 0.65:
@@ -348,7 +473,11 @@ class Project:
             narrow_rails=self.narrow_rails,
             scrolls=self.scrolls,
         )
-        warnings = ["草稿按固定 BPM、4/4 和 16 列写出。特殊变速、装饰线及扩展列需复核。"]
+        warnings = ["草稿使用固定 BPM 和 4/4 拍。特殊变速和装饰线需复核。"]
+        if "@FLAG\tEXFIELD\tTRUE" in raw:
+            warnings.append("已启用 EXFIELD 扩展列。请在越界视图核对轨道两侧的判定键和 AIR 轨迹。")
+        elif any(m.exterior for m in self.markers):
+            warnings.append("已保留扩展视野中的轨迹，判定键位于常规 16 列内。")
         if self.sync_arrows and self.arrow_clock:
             warnings.append(
                 "已同步 HITOMIRI 上箭头动画。主时间线用于动画，普通音符使用独立的正常速度时间线。"
@@ -460,7 +589,9 @@ def analyze(path, progress=lambda *_: None, bpm=None, downbeat=None, lag=None):
     field = calibrate(path, source, meta["speed"])
     pcm = media.audio_pcm(path, source)
     title_samples = [] if len(set(meta["title_samples"])) > 2 else None
-    camera = CameraSamples(field, source.duration, collect_crush=True)
+    motion = FrameMotion(field)
+    shoulders = outfield.Probe(field, source.duration)
+    camera = CameraSamples(field, source.duration, collect_crush=True, shoulders=shoulders)
     sides = decoration.SidePlanes(field, source.duration)
     layers, tail, gaps = scan(
         path,
@@ -471,34 +602,93 @@ def analyze(path, progress=lambda *_: None, bpm=None, downbeat=None, lag=None):
         title_samples=title_samples,
         camera=camera,
         sides=sides,
+        motion=motion,
     )
     if title_samples:
         stitched = hud.scrolling_title(title_samples)
         if stitched and stitched[0] and stitched[1] > 0.8:
             meta["title"], meta["title_score"] = stitched
             meta["title_stitched"] = True
+    corrections = motion.cadence()
+    if corrections:
+        # The timestamp of the decoded frame stays unchanged. Only shift
+        # its projected pixels, keeping video seek and audio playback intact.
+        del layers
+        meta["realigned_frames"] = len(corrections)
+        meta["realignment_start"] = min(corrections)
+        layers, _, _ = scan(
+            path,
+            source,
+            field,
+            lambda n, _: progress(0.78 + n * 0.01, "按实际帧间位移重新展开"),
+            both=True,
+            corrections=corrections,
+        )
     strip, high = layers[:, :WIDTH], layers[:, WIDTH:]
     progress(0.79, "识别地面键与 AIR")
     views = camera.finish()
+    if corrections and views:
+        for timestamps in (views.times, views.boxes[:, 0]):
+            timestamps[:] += np.array([corrections.get(t, 0) for t in timestamps]) / HZ
     ribbons = ribbon.observe(strip) if views is not None else None
     markers, bars = identify(strip, high, field.seconds, views, path, ribbons=ribbons)
     if not markers:
         raise ValueError("未定位到音符，请检查视频规格。")
     progress(0.86, "追踪地面和两侧装饰线")
-    traces = tuple(decoration.detect(strip, sides.finish(), field))
-    del sides
+    samples = sides.finish()
+    traces = tuple(panels.enhance(samples, decoration.detect(strip, samples, field)))
+    del sides, samples
     progress(0.9, "匹配 AIR-CRUSH 与空中装饰线")
     crushes = crush.detect(camera.crush_faces, field, markers, stacks=camera.stack_faces)
     traces += tuple(rays.detect(path, source, field, markers, crushes))
     traces += tuple(rays.raised(high, markers, bars, field))
     crushes, runs = crush_runs.detect(high, crushes)
     traces, scrolls = lettering.recover(path, source, strip, markers, views, traces)
+    traces = tuple(traces) + tuple(ornaments.curtains(path, strip, field))
+    traces += tuple(ornaments.ties(views, markers, crushes, runs))
+    traces = list(traces)
+    traces.extend(panels.floor_lines(path, source, field, strip, traces))
+    traces = accents.recover(strip, high, markers, traces)
+    ornaments.axial(high, markers, traces)
+    traces.extend(risers.detect(path, source, field, strip, high, markers, crushes))
+    traces.extend(risers.weaves(path, source, field, markers, bars, tuple(traces)))
+    traces.extend(raised.verify(path, source, field, raised.recover(views, traces)))
+    traces = tuple(traces)
+    if views is not None:
+        predicted = multiplicity.estimate(strip, markers)
+        multiplicity.expand_chord(path, source, views, markers, predicted)
+    scrolls = speed.rapid_scroll(path, source, field, strip, markers, views, scrolls)
     clock = airscroll.estimate(views, markers)
     progress(0.93, "拟合节拍并对齐音频")
     timing = estimate(strip, pcm, markers, bpm, downbeat, lag)
+    if not corrections:
+        timing.frame_shift = motion.shifts(source.duration, markers, timing)
+    if motion.pulse_grid and bpm is None and downbeat is None and lag is None:
+        fitted, phase = motion.pulse_grid
+        timing = replace(
+            timing, bpm=fitted, downbeat=timing.downbeat + phase, lag=timing.lag + phase, snap_window=0.0035
+        )
+    if views is not None:
+        multiplicity.oscillations(strip, markers, views, predicted, timing)
+        multiplicity.linear_fans(strip, markers, views)
+        overlaps.staggered(strip, markers)
+        overlaps.flick_jumps(strip, markers, timing)
+        overlaps.covered_sweeps(strip, markers, views, bars, timing)
+        overlaps.wide_crossings(strip, markers, views, timing)
+        overlaps.central_merge(strip, markers, views)
+        background_rails.recover(strip, markers, views, timing)
+        repeats.recover(strip, high, markers, bars, timing, field.seconds / BASE_SECONDS)
+    windows = shoulders.windows()
+    if windows:
+        progress(0.94, "识别越界轨迹与两侧判定")
+        if views is not None:
+            views = views._replace(wide={})
+        traces = outfield.recover(path, source, field, windows, markers, views, traces)
+    if views is not None:
+        steady.covered(strip, high, markers, bars, views)
     counts = hud.counters(tail)
     progress(0.95, "整理结果")
-    return Project(
+    result = Project(
         path,
         digest,
         source,
@@ -520,6 +710,17 @@ def analyze(path, progress=lambda *_: None, bpm=None, downbeat=None, lag=None):
         ribbons=ribbons,
         arrow_clock=clock,
     )
+    if views is not None:
+        sweeps.rapid(
+            high,
+            markers,
+            bars,
+            field.seconds / BASE_SECONDS,
+            result._sample_rail,
+            timing,
+            align=bpm is None and downbeat is None and lag is None,
+        )
+    return result
 
 
 def _saved_marker(row):
@@ -532,7 +733,8 @@ def _saved_marker(row):
                 and dt > previous
                 and isinstance(lane, int)
                 and isinstance(width, int)
-                and 0 <= lane < lane + width <= 16
+                and 1 <= width <= 16
+                and -16 <= lane < lane + width <= 32
             ):
                 raise ValueError("工程中的 SLIDE 恢复轨迹无效。")
             previous = dt

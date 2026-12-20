@@ -305,7 +305,11 @@ class Studio(QMainWindow):
         row.addWidget(label("展开轨道", "group"))
         row.addStretch()
         self.layer = QComboBox()
-        self.layer.addItems(["地面与识别", "空中投影", "识别轨迹"])
+        self.layer.addItems(["地面与识别", "空中投影", "识别轨迹", "48 列越界轨迹", "俯视校对"])
+        self.layer.setToolTip(
+            "俯视校对将导出边界与中心线叠在原片上。识别到越界时可切换 48 列地面、空中校对。"
+            "空中底图按高度 5 展开，其他高度存在视差。"
+        )
         row.addWidget(self.layer)
         ml.addLayout(row)
         self.track = Track()
@@ -445,9 +449,11 @@ class Studio(QMainWindow):
                 "S": "AIR-SLIDE",
             }
         )
-        self.lane = numeric(0, 15)
+        self.lane = numeric(-16, 31)
+        self.lane.setValue(0)
+        self.lane.setToolTip("普通轨道为 0 到 15 列。使用外侧区域时，UGC 会自动启用 EXFIELD。")
         self.width_box = numeric(1, 16)
-        self.lane.valueChanged.connect(lambda x: self.width_box.setMaximum(16 - x))
+        self.lane.valueChanged.connect(lambda x: self.width_box.setMaximum(min(16, 32 - x)))
         form.addRow("时间 / 秒", self.at)
         form.addRow("键型", self.kind)
         form.addRow("左列", self.lane)
@@ -662,6 +668,14 @@ class Studio(QMainWindow):
         self.state.setText("待复核草稿")
         self.track.selected = -1
         self.track.project = project
+        if project.views and project.views.wide:
+            if self.layer.count() == 5:
+                self.layer.addItems(["48 列地面校对", "48 列空中校对"])
+        else:
+            if self.layer.currentIndex() >= 5:
+                self.layer.setCurrentIndex(1 if self.track.airborne else 4)
+            while self.layer.count() > 5:
+                self.layer.removeItem(5)
         self.timeline.set_source(project)
         self.duration.setText(stamp(project.source.duration))
         self.fill_table()
@@ -735,6 +749,9 @@ class Studio(QMainWindow):
         if not self.project or not 0 <= i < len(self.project.markers):
             return
         m = self.project.markers[i]
+        if not self.track.wide and (m.lane < 0 or m.lane + m.width > 16):
+            mode = {4: 5, 1: 6}.get(self.layer.currentIndex(), 3)
+            self.layer.setCurrentIndex(mode if mode < self.layer.count() else 3)
         self.track.selected = i
         self.track.update()
         self.table.blockSignals(True)
@@ -831,7 +848,8 @@ class Studio(QMainWindow):
 
     def add(self, time, lane):
         if self.project and 0 <= time <= self.project.source.duration:
-            self.put(Marker(time, lane, min(2, 16 - lane), "tap", 1.0))
+            limit = 32 if lane >= 16 else 16
+            self.put(Marker(time, lane, min(2, limit - lane), "tap", 1.0))
 
     def apply(self):
         if self.track.selected >= 0:

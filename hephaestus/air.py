@@ -30,7 +30,8 @@ class Action:
 
 def bar_candidates(view, scale):
     """Find pink or violet horizontal lips, including bars interrupted by an arrow."""
-    cell = cv2.resize(view, (16, len(view)), interpolation=cv2.INTER_AREA).astype("f")
+    count = view.shape[1] // COL
+    cell = cv2.resize(view, (count, len(view)), interpolation=cv2.INTER_AREA).astype("f")
     b, g, r = np.moveaxis(cell, 2, 0)
     m = np.minimum(b, r)
     d = np.maximum(0, m - g)
@@ -43,10 +44,16 @@ def bar_candidates(view, scale):
     y = find_peaks(q.max(1), height=48, distance=max(1, round(11 * scale)))[0]
     a = cv2.dilate(q, np.ones((5, 1), np.uint8))[y]
     s = np.pad(a.cumsum(1), ((0, 0), (1, 0)))
-    ok = (s[:, RIGHT + 1] - s[:, LEFT]) / WIDTHS > 38
-    ok &= (a[:, RIGHT] > 18) & (a[:, LEFT] > 18)
+    left, right, widths = LEFT, RIGHT, WIDTHS
+    if count != 16:
+        left, right = np.triu_indices(count)
+        keep = right - left < 16
+        left, right = left[keep], right[keep]
+        widths = right - left + 1
+    ok = (s[:, right + 1] - s[:, left]) / widths > 38
+    ok &= (a[:, right] > 18) & (a[:, left] > 18)
     t, j = np.nonzero(ok)
-    return y[t], LEFT[j], WIDTHS[j]
+    return y[t], left[j], widths[j]
 
 
 def _pink_cap(view, t, lane, width):
@@ -120,7 +127,7 @@ def _rail(view, start, end, avoid=None):
     steps = min(330, max(5, round(distance * 55)))
     times = np.linspace(start.time + 0.016, end.time - 0.016, steps)
     img = view[np.rint(times * HZ).astype(int).clip(0, len(view) - 1)]
-    green = _ink(img)
+    green = _ink(img) if img.ndim == 3 else img
     green = cv2.resize(green, (128, len(times)), interpolation=cv2.INTER_AREA).astype("f")
     if np.mean(green.max(1) > 17) < 0.57:
         return None
@@ -255,8 +262,11 @@ def _landings(ground, view, pending, scale):
             path.air_path.append(selected[j])
 
 
-def link(view, paths, scale=1.0, ground=None):
-    bars = actions(view, scale)
+def link(view, paths, scale=1.0, ground=None, *, bars=None, tracking=None):
+    if bars is None:
+        bars = actions(view, scale)
+    if tracking is None:
+        tracking = view
     active = []
     for path in paths:
         m = path.points[-1] if path.points else path.head
@@ -266,6 +276,8 @@ def link(view, paths, scale=1.0, ground=None):
     # Retire old paths at sustained gaps, even when another rail later appears
     # at the same position. Ongoing actions can be sources only once per chord.
     chroma = _ink(view[::8]).astype("f")[:, ::3]
+    if tracking is not view:
+        chroma = np.maximum(chroma, tracking[::8, ::3])
     green = (chroma - 0.55 * cv2.blur(chroma, (9, 1))).max(1) > 22
     gaps = np.flatnonzero(np.convolve(green.astype(int), np.ones(7), mode="same") == 0) * 8 / HZ
     i = 0
@@ -290,7 +302,7 @@ def link(view, paths, scale=1.0, ground=None):
         for col, k in enumerate(eligible):
             start, path, kind = active[k]
             for row, end in enumerate(group):
-                route = _rail(view, start, end)
+                route = _rail(view if kind == "H" else tracking, start, end)
                 if not route:
                     continue
                 cost, turns, centers = route
@@ -332,7 +344,7 @@ def link(view, paths, scale=1.0, ground=None):
                     continue
                 if abs(_center(origin) - _center(start)) < 0.3 and not isinstance(origin, Action):
                     continue
-                alternate = _alternate(view, origin, end, centers)
+                alternate = _alternate(tracking, origin, end, centers)
                 if alternate is None:
                     continue
                 next_turns, _ = alternate
@@ -365,7 +377,7 @@ def link(view, paths, scale=1.0, ground=None):
                     if r != other and abs(active[eligible[c]][0].time - start.time) < 0.016
                 ]
                 claimed.extend(line for t, line in extra_routes if abs(t - start.time) < 0.016)
-                alternate = _alternate(view, start, end, centers, claimed)
+                alternate = _alternate(tracking, start, end, centers, claimed)
                 if alternate is None:
                     continue
                 turns, parallel = alternate

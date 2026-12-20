@@ -9,7 +9,6 @@ from operator import index
 from pathlib import Path
 
 from .hud import DIFFICULTY
-from .rhythm import quantize
 
 DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 # The default PenguinTools C2S grid is 384 ticks per measure. An inferred
@@ -27,12 +26,11 @@ TYPES = {
 }
 
 
-def xy(m):
-    # UGC v9 permits an off-field control even with EXFIELD disabled. Scoring
-    # caps, holds and all other note types remain on the playable lanes.
-    left, right = (-16, 32) if getattr(m, "kind", None) == "control" else (0, 16)
+def xy(m, *, extended=False):
+    # Controls have the expanded coordinate range even without EXFIELD.
+    left, right = (-16, 32) if extended or getattr(m, "kind", None) == "control" else (0, 16)
     if not (left <= m.lane and 1 <= m.width <= 16 and m.lane + m.width <= right):
-        raise ValueError(f"{m.time:.3f} 秒的位置超出 16 列。")
+        raise ValueError(f"{m.time:.3f} 秒的键超出可用列范围 [{left}, {right}) 或宽度无效。")
     return DIGITS[m.lane + 16] + DIGITS[m.width]
 
 
@@ -115,7 +113,9 @@ def _narrow_rails(timing, start, anchor, height, actions):
         lane = point["lane"] + point["width"] // 2
         q = {**point, "lane": lane, "width": point["width"] % 2}
         if tick is not None:
-            q.update(tick=tick, control=True, video_time=timing.time(tick), render_only=True, node=None)
+            q.update(
+                tick=tick, control=True, video_time=timing.recording_time(tick), render_only=True, node=None
+            )
         return q
 
     prev = {"tick": start, "lane": anchor.lane, "width": anchor.width, "height": height, "control": False}
@@ -222,20 +222,28 @@ def serialize(
             current = next_group
 
     records = []
+    extended = False
+
+    def span_code(m):
+        nonlocal extended
+        if m.kind != "control" and (m.lane < 0 or m.lane + m.width > 16):
+            extended = True
+        return xy(m, extended=extended)
+
     marker_ids = {id(m): i for i, m in enumerate(markers)}
     covers = {(m.time, m.lane, m.width): i for i, m in enumerate(markers) if m.kind in ("tap", "ex")}
     carriers = set()
 
-    def stamp(marker):
-        raw = timing.tick(marker.time)
-        return quantize(raw, bpm)
-
     for path in paths:
         m, kind = path.head, path.kind
+
+        def stamp(marker, measured=m.exterior):
+            return timing.stamp(marker, measured=measured)
+
         select(m.timeline)
         tick = stamp(m)
         where = pos(tick)
-        span = xy(m)
+        span = span_code(m)
         # PenguinTools consumes one bare EX overlay per cell. Repeating it for
         # a fork would turn the other overlays into extra playable short keys.
         if kind in ("exhold", "exslide") and (tick, span) not in carriers:
@@ -254,6 +262,8 @@ def serialize(
             "children": [],
             "no_line": path.no_line,
         }
+        if path.stacked:
+            data["stacked"] = True
         if path.inferred_parent:
             data["inferred_parent"] = True
         if path.inferred_arrow:
@@ -280,7 +290,10 @@ def serialize(
                     # Two caps may bracket a near-instantaneous jump. Keep
                     # the departure on its beat and the measured separation.
                     t = stamp(after) - max(1, round(gap * bpm * 8))
-            if child.inferred_duration:
+            if path.same_frame:
+                t = tick + C2S_UNIT
+                data["inferred_duration"] = True
+            elif child.inferred_duration:
                 t = tick + max(C2S_UNIT, round((child.time - m.time) * bpm * 8))
                 data["inferred_duration"] = True
             is_control = child.kind == "control"
@@ -290,7 +303,7 @@ def serialize(
                 t = prev + 1
                 issues.append({"time": child.time, "reason": "路径节点量化重合，已向后移 1 tick"})
             prev = t
-            body = "s" if child.kind == "h_end" else ("c" if is_control else "s") + xy(child)
+            body = "s" if child.kind == "h_end" else ("c" if is_control else "s") + span_code(child)
             lines.append(f"#{t - tick}>{body}")
             data["children"].append(
                 {"tick": t, "lane": child.lane, "width": child.width, "control": is_control}
@@ -301,7 +314,9 @@ def serialize(
             # AIR-SLIDE can remain stationary. Preserve the classified family.
             moving = direction == "S"
             payload = (
-                "S" + xy(end) + encode_height(path.air_height) + "N" if moving else "H" + xy(end) + "N"
+                "S" + span_code(end) + encode_height(path.air_height) + "N"
+                if moving
+                else "H" + span_code(end) + "N"
             )
             lines.append(f"#{pos(prev)}:{payload}")
             data["air"] = direction
@@ -314,7 +329,7 @@ def serialize(
                 q = stamp(action) if final or not action.control else round(timing.tick(action.time))
                 if not i and final and 0 < action.time - end.time < 0.009:
                     q = prev + max(1, round((action.time - end.time) * bpm * 8))
-                if not i and end.inferred_duration:
+                if not i and (end.inferred_duration or path.same_frame):
                     q = max(q, prev + C2S_UNIT)
                 if action.control and not final and (not moving or q >= stamp(path.air_path[i + 1])):
                     continue
@@ -341,14 +356,21 @@ def serialize(
                 node = "c" if point["control"] else "s"
                 if moving:
                     lane, width = point["lane"], point["width"]
-                    if not (0 <= lane <= 16 and 0 <= width <= 16 - lane and (width or point["control"])):
+                    if not (
+                        -16 <= lane
+                        and lane + width <= 32
+                        and 0 <= width <= 16
+                        and (width or point["control"])
+                    ):
                         raise ValueError("AIR 轨迹的列位或宽度无效。")
+                    if not point["control"] and (lane < 0 or lane + width > 16):
+                        extended = True
                     node += DIGITS[lane + 16] + DIGITS[width] + encode_height(point["height"])
                 lines.append(f"#{point['tick'] - prev}>{node}")
         elif direction:
             if end.air in ("H", "S"):
                 issues.append({"time": end.time, "reason": "长 AIR 只导出了起点，需要补持续线与动作"})
-            lines.append(f"#{pos(prev)}:a{xy(end)}{direction}N")
+            lines.append(f"#{pos(prev)}:a{span_code(end)}{direction}N")
             data["air"] = direction
         records.append(data)
     # Plain UGC has no imported C2S role metadata. An ordinary EX at this
@@ -371,6 +393,8 @@ def serialize(
             )
     for trace in traces:
         select(trace.timeline)
+        if any(x < 1 or x > 31 for _, x, _ in trace.points):
+            extended = True
         lines.extend(_trace_rows(trace, timing))
     select(0)
     lines.extend(_crush_rows(crushes, timing))
@@ -379,6 +403,8 @@ def serialize(
         period = max(1, round((timing.tick(run.end) - start) / run.steps))
         end = DIGITS[run.end_lane + 16] + DIGITS[run.end_width]
         lines.extend([f"#{pos(start)}:C{xy(run)}280N,{period}", f"#{period * run.steps}>c{end}28"])
+    if extended:
+        lines[lines.index("@FLAG\tEXFIELD\tFALSE")] = "@FLAG\tEXFIELD\tTRUE"
     return "\n".join(lines) + "\n", records
 
 

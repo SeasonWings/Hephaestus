@@ -15,7 +15,6 @@ from PySide6.QtGui import QImage
 from PySide6.QtMultimedia import QAudioFormat, QAudioSink, QMediaDevices
 
 from .media import RATE, picture
-from .rhythm import quantize
 
 
 def preview_audio(project, start, mode):
@@ -31,7 +30,7 @@ def preview_audio(project, start, mode):
         points = np.arange(timing.origin, project.source.duration, 60 / timing.bpm)
     else:
         ticks = {
-            quantize(timing.tick(m.time), timing.bpm)
+            timing.stamp(m)
             for m in project.markers
             if m.kind not in ("damage", "s_step", "s_end", "h_end")
         }

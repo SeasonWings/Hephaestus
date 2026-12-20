@@ -7,7 +7,7 @@ import numpy as np
 import onnxruntime as ort
 from scipy.special import expit, softmax
 
-from .projection import COL, WIDTH
+from .projection import COL
 
 MODEL = Path(__file__).parent / "models"
 # Densely sample the two bevels and the center of a key, regardless of its width.
@@ -25,8 +25,9 @@ MIRROR_AIR = (0, 1, 3, 2, 4, 6, 5, 7, 8)
 
 
 def _sample(strip, xs, ys):
-    sampled = strip[ys.clip(0, len(strip) - 1)[:, :, None], xs.clip(0, WIDTH - 1)[:, None, :]]
-    sampled *= ((xs >= 0) & (xs < WIDTH))[:, None, :, None]
+    width = strip.shape[1]
+    sampled = strip[ys.clip(0, len(strip) - 1)[:, :, None], xs.clip(0, width - 1)[:, None, :]]
+    sampled *= ((xs >= 0) & (xs < width))[:, None, :, None]
     return sampled
 
 

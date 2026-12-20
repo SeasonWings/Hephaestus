@@ -52,7 +52,7 @@ class Trace:
                 and 0 <= t
                 and t > previous
                 and isinstance(x, int)
-                and 1 <= x <= 31
+                and -31 <= x <= 63
                 and isinstance(z, int)
                 and 0 <= z < 36 * 36
             ):

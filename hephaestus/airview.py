@@ -19,6 +19,10 @@ LIFT = 51.45
 DEPTH = 0.0126
 LIP = 0.019
 
+# Only the seconds with evidence outside the 16 lanes need a wider review image.
+PREVIEW_HZ = 200
+PREVIEW_WIDTH = 48 * 6
+
 
 class Views(NamedTuple):
     field: Field
@@ -26,10 +30,13 @@ class Views(NamedTuple):
     signal: np.ndarray
     boxes: np.ndarray
     digits: np.ndarray | None = None
+    wide: dict[int, np.ndarray] | None = None
 
     def save(self, path):
         with path.open("wb") as handle:
             extra = {} if self.digits is None else {"digits": self.digits}
+            if self.wide:
+                extra.update({f"wide_{start}": image for start, image in self.wide.items()})
             np.savez_compressed(handle, t=self.times, im=self.signal, raw=self.boxes, **extra)
 
     @classmethod
@@ -37,6 +44,20 @@ class Views(NamedTuple):
         with np.load(path, allow_pickle=False) as data:
             times, signal, boxes = data["t"], data["im"], data["raw"]
             digits = data.get("digits")
+            wide = {}
+            for key in data.files:
+                if key.startswith("wide_"):
+                    pair = data[key]
+                    if (
+                        not key[5:].isdecimal()
+                        or pair.ndim != 4
+                        or pair.shape[0] != 2
+                        or not 0 < pair.shape[1] <= 90 * PREVIEW_HZ
+                        or pair.shape[2:] != (PREVIEW_WIDTH, 3)
+                        or pair.dtype != np.uint8
+                    ):
+                        raise ValueError("越界俯视图缓存无效，请重新分析原视频。")
+                    wide[int(key[5:])] = pair
         if (
             times.ndim != 1
             or not len(times)
@@ -50,7 +71,7 @@ class Views(NamedTuple):
             or (digits is not None and (digits.shape != (len(times), 11, 32) or digits.dtype != np.uint8))
         ):
             raise ValueError("空中轨迹缓存无效，请重新分析原视频。")
-        return cls(field, times, signal, boxes, digits)
+        return cls(field, times, signal, boxes, digits, wide or None)
 
 
 def _boxes(image):
@@ -82,9 +103,10 @@ def _signal(image):
 class CameraSamples:
     """Collect at most about 30 separate views per second during ordinary decoding."""
 
-    def __init__(self, field, duration, *, collect_crush=False):
+    def __init__(self, field, duration, *, collect_crush=False, shoulders=None):
         self.field = field
         self.collect_crush = collect_crush
+        self.shoulders = shoulders
         self.times = []
         self.boxes = []
         self.crush_faces = []
@@ -97,6 +119,8 @@ class CameraSamples:
             return
         if len(self.times) >= len(self.signal):
             return
+        if self.shoulders is not None:
+            self.shoulders.add(t, image)
         self.signal[len(self.times)] = _signal(image)
         self.digits[len(self.times)] = cv2.cvtColor(image[8:19, 841:873], cv2.COLOR_BGR2GRAY)
         self.times.append(t)

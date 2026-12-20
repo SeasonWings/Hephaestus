@@ -78,3 +78,23 @@ def sequence(views):
         i = parent[i]
     keep = valid[::-1]
     return np.interp(views.times, views.times[keep], count[keep])
+
+
+def layers(times, count, start, end):
+    """Require a regular train of equal counter increments inside a sustain."""
+    if count is None:
+        return 0
+    low, high = np.searchsorted(times, (start + .087, end - .023))
+    beat = np.diff(count[low:high])
+    index = np.flatnonzero(beat > .9)
+    if len(index) < 4:
+        return 0
+    jumps = beat[index]
+    voices = round(float(np.median(jumps)))
+    if not 2 <= voices <= 24 or (abs(jumps - voices) < 0.05).mean() < .68:
+        return 0
+    gap = np.diff(times[low + index + 1])
+    period = np.median(gap)
+    if period < .06 or np.mean(abs(gap - period) < .052) < .68:
+        return 0
+    return voices

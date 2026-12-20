@@ -8,9 +8,11 @@ import cv2
 import numpy as np
 from scipy.signal import find_peaks
 
+from . import counter
 from .edges import Marker
 from .media import picture
-from .projection import HZ
+from .paths import _center
+from .projection import COL, HZ
 
 
 def _inactive(ms, t, m):
@@ -122,9 +124,7 @@ def _crossings(path, ms, t, m, g):
             continue
         strip = _integrate(ts, raw, a, b, g, speed)
         cells = (
-            strip[times[:, None] + np.arange(-4, 3)]
-            .reshape(len(times), 7, 16, 8, 3)[:, :, :, 1:-1]
-            .mean(3)
+            strip[times[:, None] + np.arange(-4, 3)].reshape(len(times), 7, 16, 8, 3)[:, :, :, 1:-1].mean(3)
         )
         tone = cells[:, :, :, 0] - cells[:, :, :, 1]
         layout = np.median(tone.max(1), 0)
@@ -187,3 +187,195 @@ def accelerated(ms, views, video, count):
                 kind = "s_end" if i == len(ys) - 1 else "s_step"
                 ms.append(Marker(float(y / HZ), col, width, kind, 0.80, stream=idx))
     ms.sort(key=lambda m: (m.time, m.lane))
+
+
+def _ripples(f, ms, times, count):
+    if count is None:
+        return
+    groups = defaultdict(list)
+    for m in ms:
+        if m.kind.endswith("slide"):
+            groups[round(m.time * HZ / 2)].append(m)
+    for heads in groups.values():
+        if len(heads) != 2 or _center(heads[0]) == _center(heads[1]):
+            continue
+        if any(m.timeline for m in heads):
+            continue
+        start = heads[0].time
+        end = min((m.time for m in ms if m.time > start + 0.055), default=len(f) / HZ)
+        if end - start < 1.7 or end - start > 24:
+            continue
+        if counter.layers(times, count, start, end) != len(heads):
+            continue
+        x = f[round(start * HZ) : round(end * HZ) : 6]
+        b = x[:, :, 0]
+        metric = np.median(b[:, ::12], axis=1)
+        central = x[:, 124:132, 1].max(1)
+        strong = (metric > 122) & (central > 92)
+        if strong.mean() < 0.41:
+            continue
+        yield heads, end
+
+
+def _profile(t, frames):
+    # At extreme scroll rates the observation is concentrated in one
+    # video frame. Estimate the envelope directly near the judgment row.
+    left = frames[:, :, 6:30, 0].mean(2)
+    right = frames[:, :, -30:-6, 0].mean(2)
+    level = np.median(frames[:, :, 50:70, 0], axis=2)
+    contrast = (left + right) * 0.5 / level.clip(55)
+    near = contrast[:, 7:38].mean(1)
+    far = contrast[:, 128:164].mean(1)
+    return level, near, far
+
+
+def _spectral(t, a, b):
+    # Compare the two sides of Nyquist using the additional phases
+    # visible at greater camera depths.
+    freq = 1 / np.mean(np.diff(t))
+    omega = np.linspace(0.25, 0.75, 1001) * freq
+    ang = np.exp(-2j * np.pi * omega[:, None] * (t - t[0]))
+
+    def centered(x):
+        return x - np.mean(x)
+
+    if np.ptp(a) < 0.08 or np.ptp(b) < 0.08:
+        return
+    ca = ang @ centered(a)
+    cb = ang @ centered(b)
+    phase = np.angle(cb * ca.conj())
+    peak = abs(ca) / np.linalg.norm(centered(a)) / np.sqrt(len(a))
+    valid = (phase > 0.02) & (phase < 1.30)
+    j = np.argmax(peak * valid)
+
+    if not valid[j] or peak[j] < 0.49:
+        return
+    # A power optimum on the longer time baseline, refined by interpolation.
+    ff = np.arange(omega[j] - 0.06, omega[j] + 0.06, 0.0005)
+    vals = np.exp(-2j * np.pi * ff[:, None] * (t - t[0])) @ centered(a)
+    ix = abs(vals).argmax()
+    period = 1 / ff[ix]
+    time = t[0] - np.angle(vals[ix]) / (2 * np.pi) * period
+
+    rate = (145.5 - 22.0) / HZ * (2 * np.pi * ff[ix]) / phase[j]
+    if not 4 < rate < 256:
+        return
+    return time, period, rate
+
+
+def _rapid_pair(heads, end, t, frames):
+    level, near, far = _profile(t, frames)
+    start = heads[0].time
+    b = level[:, :40].mean(1)
+    # An abrupt simultaneous cutoff in the near and far planes
+    # identifies the hidden tail. The converged outer arms make the
+    # transition from the entrance to the ripple section visible.
+    last = np.flatnonzero((b[:-1] > 115) & (b[1:] < 42) & (t[:-1] > start + 1.5) & (t[:-1] < end + 0.05))
+    if not len(last):
+        return
+    v = last[-1] + 1
+    energy = abs(near[1:v] - near[: v - 1])
+    i0 = v - 2
+    while i0 > 2 and b[i0] > 120:
+        i0 -= 1
+
+    if v - i0 < 36:
+        return
+    active = np.flatnonzero((energy > 0.12) & (np.arange(v - 1) > i0 + 2))
+
+    if len(active) < 8:
+        return
+    j = active[0]
+    if v - j < 28 or t[j] - start < 0.24:
+        return
+    piv = slice(j + 3, v)
+    if np.max(np.diff(t[piv])) > 0.055:
+        return
+    wave = _spectral(t[piv], near[piv], far[piv])
+    if not wave:
+        return
+    ref, period, rate = wave
+    step = period / 2
+    onset = ref + round((t[j] - ref) / period) * period - 0.001
+    stop = t[v] - np.median(np.diff(t)) * 0.5
+    cycles = round((stop - onset) / step)
+    if abs(onset + step * cycles - stop) > 0.4 * step or cycles < 16:
+        return
+    # At each crest the two physical bands have the same width. Select
+    # the nearest legal width which keeps both endpoints on the lane grid.
+    image = frames[piv, 7:45]
+    edge = np.median(image[:, :, :, 0], axis=1)
+    green = np.median(image[:, :, :, 1], axis=1)
+    extent = np.median(edge[:, 50:70], axis=1)
+    distance = np.argmax(np.minimum(edge, edge[:, ::-1])[:, 5:64] > extent[:, None] * 0.21, axis=1)
+    r = 8 - (np.argmax(green[:, 109:128], axis=1) + 109.5) / COL
+    dims = []
+    for mask in (near[piv] > np.percentile(near[piv], 82), near[piv] < np.percentile(near[piv], 18)):
+        peak = round(2 * float(np.median(r[mask]))) / 2
+        width = 16 - 2 * (np.median(distance[mask]) + 5) / COL
+        size = round(width / 2 + peak) * 2
+        wd = size - round(2 * peak)
+        if peak < 0.48 or peak > 1.5 or not 8 <= wd <= 16 or abs(wd - width) > 1.35 or wd + 2 * peak > 16:
+            return
+        dims.append((peak, wd))
+    if dims[0][1] <= dims[1][1]:
+        return
+    pairs = []
+    for i, m in enumerate(sorted(heads, key=lambda a: a.lane)):
+        controls = [Marker(float(onset), 0, 16, "control", 0)]
+        for u in range(1, cycles + 1):
+            radius, width = dims[u % 2]
+            sign = 1 if i == u % 2 else -1
+            kind = "s_end" if u == cycles else "control"
+            controls.append(
+                Marker(float(onset + step * u), round(8 + sign * radius - width / 2), width, kind, 0.66)
+            )
+        pairs.append(([m, controls[-1]], controls[:-1]))
+    return pairs, float(rate)
+
+
+def rapid_scroll(path, source, field, strip, markers, views, scrolls):
+    """Revisit long coincident stems whose outline oscillates faster than the capture rate."""
+    from .lettering import Scroll
+
+    if views is None:
+        return scrolls
+    counts = counter.sequence(views)
+    serial = max((m.stream for m in markers), default=0)
+    changes = list(scrolls)
+    for heads, stop in _ripples(strip, markers, views.times, counts):
+        start = heads[0].time
+        if any(m.stream in {p.stream for p in heads if p.stream} and m.kind == "s_step" for m in markers):
+            continue
+        grid = field.map(np.arange(190) / HZ / field.seconds, 16 * COL)
+        frames = []
+        with av.open(str(path)) as reader:
+            reader.streams.video[0].cctx.thread_count = 2
+            reader.seek(round(max(0, start - 0.6 + source.origin) * av.time_base))
+            for frame in reader.decode(video=0):
+                t = frame.time - source.origin
+                if t < start:
+                    continue
+                if t > stop + 0.10:
+                    break
+                frames.append((t, cv2.remap(picture(frame), *grid, cv2.INTER_LINEAR)))
+        if len(frames) < 45:
+            continue
+        recovered = _rapid_pair(
+            heads, stop, np.array([q[0] for q in frames]), np.stack([q[1] for q in frames])
+        )
+        if recovered is None:
+            continue
+        pairs, rate = recovered
+        changes.append(Scroll(pairs[0][1][0].time, pairs[0][1][0].time, pairs[0][0][-1].time, 1, rate))
+        for (head, tail), controls in pairs:
+            if head.stream:
+                markers[:] = [m for m in markers if m is head or m.stream != head.stream]
+            serial += 1
+            head.stream = tail.stream = serial
+            head.timeline = tail.timeline = len(changes) + 1
+            head.recovered_controls = tuple((m.time - head.time, m.lane, m.width) for m in controls)
+            markers.append(tail)
+    if len(changes) != len(scrolls):
+        markers.sort(key=lambda m: (m.time, m.lane))
+    return tuple(changes)

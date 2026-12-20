@@ -80,3 +80,29 @@ def test_shared_marker_can_navigate_to_second_origin(monkeypatch):
     finally:
         window.close()
         app.processEvents()
+
+
+def test_outer_lane_clicks_and_edits_use_the_same_coordinate_system():
+    app = QApplication.instance() or QApplication(["test", "-platform", "offscreen"])
+    track = Track()
+    track.resize(532, 500)
+    track.set_layer(3)
+    track.project = SimpleNamespace(
+        markers=[Marker(1, -12, 4, "ex", 1.0)], timing=Timing(120, 0, 0, 1, 1, 0), strip=None
+    )
+    track.time = 1
+    events = []
+    track.select.connect(lambda index: events.append(("select", index)))
+    track.add.connect(lambda _, x: events.append(("add", x)))
+    track.show()
+    app.processEvents()
+    y, pitch = track.scene()
+    try:
+        pos = QPoint(round(track.left - 10 * pitch), round(y))
+        QTest.mouseClick(track, Qt.MouseButton.LeftButton, pos=pos)
+        for x in (-15.5, 31.5):
+            point = QPoint(round(track.left + x * pitch), round(y + 36))
+            QTest.mouseDClick(track, Qt.MouseButton.LeftButton, pos=point)
+        assert events == [("select", 0), ("add", -16), ("add", 31)]
+    finally:
+        track.close()

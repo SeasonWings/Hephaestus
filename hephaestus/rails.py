@@ -424,7 +424,7 @@ def refine(views, high, paths):
     proposals = []
     for p in paths:
         m = _anchor(p)
-        if m.air != "S":
+        if m.air != "S" or m.air_curve:
             continue
         if p.air_path:
             if (
