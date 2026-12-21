@@ -1,0 +1,47 @@
+name: Build Windows
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python and uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.12.20'
+          python-version: '3.13'
+
+      - name: Build portable package
+        id: package
+        shell: pwsh
+        run: |
+          .\build.ps1
+          $version = & '.\.venv\Scripts\python.exe' -c "import hephaestus; print(hephaestus.__version__)"
+          if ($LASTEXITCODE) { throw 'Could not read the release version' }
+          $package = "dist/v$version/Hephaestus"
+          foreach ($file in 'Hephaestus.exe', 'LICENSE') {
+              if (-not (Test-Path -LiteralPath (Join-Path $package $file) -PathType Leaf)) {
+                  throw "Package is missing $file"
+              }
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "path=$package" >> $env:GITHUB_OUTPUT
+
+      - name: Upload portable package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Hephaestus-v${{ steps.package.outputs.version }}-windows-x64
+          path: ${{ steps.package.outputs.path }}
+          if-no-files-found: error
+          include-hidden-files: true

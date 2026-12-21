@@ -23,6 +23,7 @@ $app = Join-Path $dist 'Hephaestus'
     --exclude-module pytest --exclude-module tkinter --exclude-module scipy.stats.tests `
     --log-level WARN desktop.py
 if ($LASTEXITCODE) { throw 'Packaging failed' }
+Copy-Item -LiteralPath LICENSE -Destination $app
 if (Test-Path -LiteralPath README.md) {
     Copy-Item -LiteralPath README.md -Destination $app
     $readmeAssets = Join-Path $app 'hephaestus\assets'

@@ -64,11 +64,15 @@ $py = '.\.venv\Scripts\python.exe'
 .\build.ps1
 ~~~
 
+在 GitHub Actions 中手动运行 `Build Windows`，即可构建所选分支的 Windows x64 便携包。构建成功后可在运行页面下载对应版本的产物。[构建工作流](.github/workflows/build.yml)
+
 - 识别主流程和工程读写在 `hephaestus/project.py`，UGC 编码在 `hephaestus/ugc.py`。早期技术设计见 [Hephaestus 技术规格书](Hephaestus-技术规格书.md)。
 - `tools/` 提供素材核验、训练和评测工具。需要下载或训练时，可在同步依赖时加 `--group media` 或 `--group train`，再用对应脚本的 `--help` 查看参数。运行转录器直接使用 `hephaestus/models/` 中随附的权重。
 - 需要对照 HITOMIRI 回放与参考 C2S 时，使用 [HITOMIRI 验证工具说明](tools/hitomiri/README.md)。
 - 仓库协作与针对性验证见 [AGENTS.md](AGENTS.md)。
 
-## 素材与第三方许可
+## 许可与素材
+
+项目采用 MIT + NO CLAUDE License（MITNC-1.0）。上游将其归类为源码可见许可，具体权利与限制见许可证正文。[LICENSE](LICENSE)
 
 使用自己拥有或获准使用的内录、音频和参考谱面。Windows 构建包的 `ThirdParty/` 收录随包运行库的版本和许可声明。第三方许可正文随仓库提供。[notices/](notices/)
