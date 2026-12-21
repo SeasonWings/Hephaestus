@@ -9,8 +9,8 @@
 在 Hephaestus 源码根目录执行。脚本把 Assets、Packages 和 ProjectSettings 复制到新目录，只在副本中加入验证场景和采集入口。目标目录已有 Unity 工程时会停止，避免覆盖上次构建。
 
 ~~~powershell
-$game = 'D:\orca\workspace\umiunity\codex-game-optimization'
-$editor = 'D:\Apps\Unity\Editor\Unity.exe'
+$game = 'C:\path\to\HITOMIRI'
+$editor = 'C:\path\to\Unity\Editor\Unity.exe'
 $work = Join-Path $PWD '.cache\hitomiri-probe'
 $player = .\tools\hitomiri\BuildPlayer.ps1 -Hitomiri $game -Editor $editor -Work $work
 uv sync --frozen --link-mode copy --inexact
@@ -19,11 +19,13 @@ $py = '.\.venv\Scripts\python.exe'
 
 ## 对照原视频
 
-先导出工程。若已有配套文件，直接将第二条命令的 analysis.json 指向该工程即可。原视频相对位置和 SHA-256 需要匹配。输出目录应是新目录。建议先加 `--stride 15` 快速检查，正式逐帧运行时省略。完整 720p 视频可能产生数 GB 的 PNG。
+用自己的录屏替换 `capture.mp4`，先导出工程。若已有配套文件，直接将对照命令指向该工程的 analysis.json 即可。原视频相对位置和 SHA-256 需要匹配。输出目录应是新目录。建议先加 `--stride 15` 快速检查，正式逐帧运行时省略。完整 720p 视频可能产生数 GB 的 PNG。
 
 ~~~powershell
-& $py -m hephaestus .\reply.mp4 --hitomiri --out .\outputs\probe-reply
-& $py -m tools.hitomiri.compare .\outputs\probe-reply\analysis.json --player $player --output .\.cache\reply-proof
+$video = '.\capture.mp4'
+$analysis = '.\outputs\probe\analysis.json'
+& $py -m hephaestus $video --hitomiri --out .\outputs\probe
+& $py -m tools.hitomiri.compare $analysis --player $player --output .\.cache\probe-proof
 ~~~
 
 - `requests.json` 保存每次渲染使用的时间、流速和 UGC 路径。
@@ -45,7 +47,7 @@ $py = '.\.venv\Scripts\python.exe'
 要比较更小的像素容差，保留原始 PNG 和 comparison.json，可在同一批帧上复算 0 到 6 像素的精确率、召回率及 F1。脚本核对视频 SHA-256、时间、帧数和原测量的两个端点。
 
 ~~~powershell
-& $py -m tools.hitomiri.tolerance .\.cache\reply-proof .\reply.mp4
+& $py -m tools.hitomiri.tolerance .\.cache\probe-proof $video
 ~~~
 
 ## 按图层定位误差
@@ -56,7 +58,6 @@ $py = '.\.venv\Scripts\python.exe'
 
 ~~~powershell
 $ref = '.\reference\chart.ugc'
-$analysis = '.\outputs\probe-reply\analysis.json'
 & $py -m tools.hitomiri.paired $analysis --player $player --schedule .\frames.json --reference $ref --reference-zero 3.75 --output .\.cache\paired-check
 ~~~
 

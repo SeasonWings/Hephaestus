@@ -1,6 +1,7 @@
 """Read-only video, editable marker canvas and a shared source-time ruler."""
 
 from itertools import pairwise
+from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
@@ -45,20 +46,10 @@ def stamp(sec):
 
 
 def logo(size):
-    pix = QPixmap(size, size)
-    pix.fill(Qt.GlobalColor.transparent)
-    p = QPainter(pix)
-    p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    p.scale(size / 40, size / 40)
-    p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QColor("#ff9963"))
-    p.drawRoundedRect(QRectF(0, 0, 40, 40), 10, 10)
-    p.translate(20, 20)
-    p.shear(-0.2, 0)
-    for x, y, w, h in [(-10, -11, 5.8, 22), (4, -11, 5.8, 22), (-7, -2.6, 15, 5.2)]:
-        p.fillRect(QRectF(x, y, w, h), QColor("#201916"))
-    p.end()
-    return pix
+    icon = Path(__file__).with_name("assets") / "icon.png"
+    return QPixmap(str(icon)).scaled(
+        size, size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+    )
 
 
 class Film(QWidget):
